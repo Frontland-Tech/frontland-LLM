@@ -1,15 +1,25 @@
-//! Checks a published model. It needs the weights (32 GB) and about a minute:
-//! `FL_QWEN4=…/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf cargo test --release -p fl-engine --test real -- --ignored`
+//! Checks the published models. It needs the weights, and about a minute for each model:
+//! `FL_QWEN4=…-00001-of-00002.gguf FL_FLASH_NEXT=… cargo test --release -p fl-engine --test real -- --ignored`
 
 use fl_engine::{Engine, Logits};
 use fl_gguf::Model;
 
 #[test]
-#[ignore = "needs the weights, named by FL_QWEN4"]
+#[ignore = "needs the weights (32 GB), named by FL_QWEN4"]
 fn qwen4_ud_iq4_xs() {
-    let model = Model::open(std::env::var("FL_QWEN4").expect("FL_QWEN4 names the model file")).unwrap();
+    check("FL_QWEN4", include_str!("data/qwen4-ud-iq4_xs.txt"));
+}
+
+#[test]
+#[ignore = "needs the weights (68 GB), named by FL_FLASH_NEXT"]
+fn flash_next_gsq_rco_iq2_xs() {
+    check("FL_FLASH_NEXT", include_str!("data/flash-next-gsq-rco-iq2_xs.txt"));
+}
+
+fn check(variable: &str, expected: &str) {
+    let model = Model::open(std::env::var(variable).expect("the variable names the model file")).unwrap();
     let engine = Engine::new(&model).unwrap();
-    let expected: Vec<(u32, usize, f32)> = include_str!("data/qwen4-ud-iq4_xs.txt")
+    let expected: Vec<(u32, usize, f32)> = expected
         .lines()
         .filter(|l| !l.starts_with('#'))
         .map(|l| {

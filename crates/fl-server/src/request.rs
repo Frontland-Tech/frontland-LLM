@@ -74,7 +74,7 @@ impl App {
             }
             Input::Chat(prompt) => {
                 let thinking = prompt.effort != Effort::Off && !prompt.continue_last;
-                (prompt.encode(&self.tokenizer), Format::Chat { thinking }, prompt.tools)
+                (prompt.encode(&self.tokenizer, self.options.style), Format::Chat { thinking }, prompt.tools)
             }
         };
         let prompt_tokens = encoded.tokens.len();
@@ -91,6 +91,7 @@ impl App {
         let job = Job {
             prompt: encoded.tokens,
             checkpoints: vec![encoded.instructions, encoded.last_user],
+            style: self.options.style,
             reply: Reply::new(&self.tokenizer, format, tools, ask.stops),
             sampling: ask.sampling,
             max_tokens: ask.max_tokens.unwrap_or(room).min(room),
@@ -215,9 +216,10 @@ pub fn effort(name: &str) -> Result<Effort> {
     Ok(match name {
         "none" | "off" => Effort::Off,
         "minimal" | "low" => Effort::Low,
-        "medium" | "high" => Effort::High,
+        "medium" => Effort::Medium,
+        "high" => Effort::High,
         "xhigh" | "max" => Effort::XHigh,
-        _ => return Err(format!("reasoning effort {name:?} is not known: use none, low, high or xhigh").into()),
+        _ => return Err(format!("reasoning effort {name:?} is not known: use none, low, medium, high or xhigh").into()),
     })
 }
 

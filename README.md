@@ -4,9 +4,9 @@ Engine em Rust para rodar modelos de IA localmente, só por linha de comando. O 
 Xeon X5670 (SSE4.2, sem AVX) com uma Quadro P6000 (Pascal, `sm_61`), e os modelos Qwen4-35B-A3B e
 Qwen3.8-Flash-Next.
 
-**Estado:** roda o Qwen4-35B-A3B inteiro no processador, de forma exata e lenta: é a referência para os kernels de
-GPU, que ainda não existem. O servidor com as APIs da OpenAI e da Anthropic já funciona sobre ele. O Flash-Next abre,
-mas ainda não roda.
+**Estado:** roda os dois modelos inteiros no processador, de forma exata e lenta: é a referência para os kernels de
+GPU, que ainda não existem. O servidor com as APIs da OpenAI e da Anthropic já funciona sobre ele. Dos arquivos
+publicados do Flash-Next, só o formato NVFP4 não é lido.
 O caminho até lá está em [docs/PLANO.md](docs/PLANO.md).
 
 ## Compilar
@@ -77,12 +77,12 @@ O que saber:
 cargo test --workspace
 ```
 
-`tools/check.sh MODELO.gguf` confere um computador novo: compila, roda os testes, compara o modelo real com a
-referência e mede a velocidade.
+`tools/check.sh QWEN4.gguf [FLASH-NEXT.gguf]` confere um computador novo: compila, roda os testes, compara os modelos
+reais com a referência e mede a velocidade.
 
 Os arquivos de referência dos testes vêm de fora deste projeto, pelos scripts em `tools/`: ids da biblioteca
 `tokenizers`, pesos decodificados pelo `gguf`, logits da implementação oficial do Qwen4 no `transformers` e conversas
-montadas pelo codificador oficial. `tools/llama-exact` monta um llama.cpp que faz as contas sem arredondar as
+montadas pelo código oficial de cada modelo. `tools/llama-exact` monta um llama.cpp que faz as contas sem arredondar as
 ativações, para conferir modelos inteiros.
 
 ## Código
@@ -94,7 +94,7 @@ ativações, para conferir modelos inteiros.
 | `crates/fl-tokenizer` | tokenizer Qwen e decodificação em fluxo |
 | `crates/fl-tensor` | pesos quantizados e a aritmética sobre eles |
 | `crates/fl-engine` | o modelo no processador, sem aproximações |
-| `crates/fl-chat` | o formato de conversa do Qwen4: mensagens, raciocínio e ferramentas |
+| `crates/fl-chat` | os formatos de conversa dos dois modelos: mensagens, raciocínio e ferramentas |
 | `crates/fl-server` | as APIs, a fila, o cache de conversa e a escolha dos tokens |
 | `crates/fl-cpu` | conjunto de instruções e nós NUMA |
 | `crates/frontland` | a linha de comando |

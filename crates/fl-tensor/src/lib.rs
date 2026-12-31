@@ -5,6 +5,7 @@
 //! everywhere, and faster kernels have something exact to be compared with.
 
 mod decode;
+mod grids;
 mod matrix;
 mod simd;
 

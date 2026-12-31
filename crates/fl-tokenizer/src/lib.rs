@@ -3,7 +3,9 @@
 mod bpe;
 mod split;
 
+use std::borrow::Cow;
 use std::collections::HashMap;
+use std::mem;
 
 use aho_corasick::{AhoCorasick, MatchKind};
 use fl_gguf::{Array, Error, Result, Value};
@@ -101,20 +103,32 @@ impl Tokenizer {
     }
 
     pub fn encode(&self, text: &str, markers: Markers) -> Vec<u32> {
-        let mut out = Vec::with_capacity(text.len() / 3);
+        self.encode_joined(&[(text, markers)])
+    }
+
+    /// Encodes the parts as one text, in which only some may have markers: words can go across from one part to the
+    /// next.
+    pub fn encode_joined(&self, parts: &[(&str, Markers)]) -> Vec<u32> {
+        let mut out = Vec::with_capacity(parts.iter().map(|(text, _)| text.len()).sum::<usize>() / 3);
         let plain = |s: &str, out: &mut Vec<u32>| {
             let mut words = |s: &str| split::words(s, |word| self.bpe.encode(word.as_bytes(), out));
             if self.nfc && !is_nfc(s) { words(&s.nfc().collect::<String>()) } else { words(s) }
         };
-        let mut at = 0;
-        if markers == Markers::Parse {
-            for m in self.markers.find_iter(text) {
-                plain(&text[at..m.start()], &mut out);
-                out.push(self.marker_ids[m.pattern()]);
-                at = m.end();
+        // What came since the last marker.
+        let mut pending = Cow::Borrowed("");
+        for &(text, markers) in parts {
+            let mut at = 0;
+            if markers == Markers::Parse {
+                for m in self.markers.find_iter(text) {
+                    pending += &text[at..m.start()];
+                    plain(&mem::take(&mut pending), &mut out);
+                    out.push(self.marker_ids[m.pattern()]);
+                    at = m.end();
+                }
             }
+            pending += &text[at..];
         }
-        plain(&text[at..], &mut out);
+        plain(&pending, &mut out);
         out
     }
 

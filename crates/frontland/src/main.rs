@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use clap::{Args, Parser, Subcommand};
-use fl_chat::{Effort, Format, Message, Piece, Prompt, Reply, Role};
+use fl_chat::{Effort, Format, Message, Piece, Prompt, Reply, Role, Style};
 use fl_engine::{Engine, Logits};
 use fl_gguf::{DType, Model, Tensor};
 use fl_model::Config;
@@ -136,7 +136,7 @@ fn run(out: &mut impl Write, path: PathBuf, prompt: Option<String>, max_tokens: 
         Format::Chat { thinking } => {
             let effort = if thinking { Effort::High } else { Effort::Off };
             let messages = vec![Message::new(Role::User, text.trim())];
-            Prompt { messages, effort, ..Prompt::default() }.encode(&tokenizer).tokens
+            Prompt { messages, effort, ..Prompt::default() }.encode(&tokenizer, Style::read(|k| model.get(k))).tokens
         }
     };
     if prompt.is_empty() {
@@ -196,6 +196,7 @@ fn serve(args: Serve) -> AnyResult {
     let number = |key: &str| model.get(key).and_then(|v| v.as_f64().or_else(|| v.as_u64().map(|n| n as f64)));
     let options = Options {
         model: args.name.unwrap_or_else(|| engine.config().name.clone()),
+        style: Style::read(|k| model.get(k)),
         context: args.context.min(engine.config().context),
         // What the model's makers recommend.
         sampling: Sampling {

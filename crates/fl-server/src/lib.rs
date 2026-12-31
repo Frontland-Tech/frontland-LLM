@@ -18,6 +18,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
+use fl_chat::Style;
 use fl_engine::{Engine, Logits};
 use fl_tokenizer::Tokenizer;
 
@@ -80,6 +81,8 @@ impl Backend for Engine<'_> {
 pub struct Options {
     /// The name that clients see.
     pub model: String,
+    /// How the model lays out a conversation.
+    pub style: Style,
     /// Tokens that a prompt and its reply may have together.
     pub context: usize,
     /// For requests that do not say how to pick tokens.

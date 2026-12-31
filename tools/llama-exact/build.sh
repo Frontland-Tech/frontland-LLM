@@ -1,5 +1,6 @@
 #!/bin/sh
 # Builds the exact reference: build.sh DIR, which receives llama.cpp's source and the program DIR/logits.
+# With NO_PREFETCH=1 in the environment it can load a model that is larger than the memory.
 # Compare it with this engine through `compare.py` and the example `logits` of `fl-engine`.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)

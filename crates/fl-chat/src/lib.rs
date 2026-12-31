@@ -1,15 +1,26 @@
-//! Qwen4's conversation format: messages to tokens, and the tokens of a reply to thinking, text and tool calls.
-//!
-//! It follows the model's official `encoding_qwen4.py`, down to which pieces of text are tokenized apart.
+//! Conversations: messages to tokens in the form each model was trained on, and the tokens of a reply to thinking,
+//! text and tool calls.
 
+mod flash_next;
 mod json;
+mod qwen4;
 mod reply;
 
+use fl_gguf::Value as Metadata;
 use fl_tokenizer::{Markers, Tokenizer};
 use serde_json::{Map, Value, json};
 
 pub use json::dumps;
 pub use reply::{Format, Piece, Reply};
+
+/// How a model lays out a conversation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Style {
+    #[default]
+    Qwen4,
+    /// Qwen3.8-Flash-Next, and the Qwen3.5 family it comes from.
+    FlashNext,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
@@ -24,6 +35,7 @@ pub enum Role {
 pub enum Effort {
     Off,
     Low,
+    Medium,
     #[default]
     High,
     XHigh,
@@ -64,7 +76,7 @@ pub struct Prompt {
     pub continue_last: bool,
 }
 
-/// Text to be tokenized by itself.
+/// A part of a prompt. Qwen4 tokenizes each by itself.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Segment {
     pub text: String,
@@ -102,22 +114,36 @@ impl Tool {
     }
 }
 
-impl Effort {
-    fn name(self) -> &'static str {
+impl Style {
+    /// Reads it through a metadata lookup such as `Model::get`.
+    pub fn read<'a>(get: impl Fn(&str) -> Option<&'a Metadata>) -> Self {
+        // Qwen4 has a turn of its own for what tools return; Flash-Next puts it in a turn of the user.
+        let template = get("tokenizer.chat_template").and_then(Metadata::as_str).unwrap_or_default();
+        if template.contains("<tool_response>") { Style::FlashNext } else { Style::Qwen4 }
+    }
+
+    /// What cuts the thinking short.
+    pub fn end_of_thinking(self) -> &'static str {
         match self {
-            Effort::Off => "off",
-            Effort::Low => "low",
-            Effort::High => "high",
-            Effort::XHigh => "xhigh",
+            Style::Qwen4 => "</think>",
+            Style::FlashNext => "\n</think>",
+        }
+    }
+
+    /// What starts a call right after the thinking.
+    pub fn call_after_thinking(self) -> &'static str {
+        match self {
+            Style::Qwen4 => "<tool_call>\n",
+            Style::FlashNext => "\n\n<tool_call>\n",
         }
     }
 }
 
 impl Prompt {
-    pub fn encode(&self, tokenizer: &Tokenizer) -> Encoded {
+    pub fn encode(&self, tokenizer: &Tokenizer, style: Style) -> Encoded {
         let mut out = Encoded::default();
         let mut opening = true;
-        for (role, segments) in self.turns() {
+        for (role, segments) in self.turns(style) {
             if opening && role != Some(Role::System) {
                 opening = false;
                 out.instructions = out.tokens.len();
@@ -125,70 +151,33 @@ impl Prompt {
             if role == Some(Role::User) {
                 out.last_user = out.tokens.len();
             }
-            for s in segments {
-                out.tokens.extend(tokenizer.encode(&s.text, s.markers));
+            match style {
+                Style::Qwen4 => {
+                    segments.iter().for_each(|s| out.tokens.extend(tokenizer.encode(&s.text, s.markers)));
+                }
+                Style::FlashNext => {
+                    let parts: Vec<_> = segments.iter().map(|s| (s.text.as_str(), s.markers)).collect();
+                    out.tokens.extend(tokenizer.encode_joined(&parts));
+                }
             }
         }
         out
     }
 
-    pub fn segments(&self) -> Vec<Segment> {
-        self.turns().into_iter().flat_map(|(_, s)| s).collect()
+    pub fn segments(&self, style: Style) -> Vec<Segment> {
+        self.turns(style).into_iter().flat_map(|(_, s)| s).collect()
     }
 
-    /// The segments of each turn; the one that the model is to write has no role.
-    fn turns(&self) -> Vec<(Option<Role>, Vec<Segment>)> {
-        let mut turns = Vec::new();
-        // The effort is always said, so there is always a system turn first for the tools to join.
-        let mut s = Segments::default();
-        s.markers("<|im_start|>system\n");
-        s.text(format!("Reasoning effort is set to {}.", self.effort.name()));
-        if !self.tools.is_empty() {
-            s.markers("\n\n");
-            s.tools(&self.tools);
+    fn turns(&self, style: Style) -> Vec<Turn> {
+        match style {
+            Style::Qwen4 => qwen4::turns(self),
+            Style::FlashNext => flash_next::turns(self),
         }
-        s.markers("<|im_end|>\n");
-        turns.push((Some(Role::System), s.0));
-
-        let messages = in_call_order(&self.messages);
-        for (i, m) in messages.iter().enumerate() {
-            let mut s = Segments::default();
-            if self.continue_last && i + 1 == messages.len() && m.role == Role::Assistant {
-                s.assistant(m);
-                turns.push((None, s.0));
-                return turns;
-            }
-            match m.role {
-                Role::System | Role::User => {
-                    let name = if m.role == Role::System { "system" } else { "user" };
-                    s.markers(format!("<|im_start|>{name}\n"));
-                    m.content.iter().for_each(|part| s.text(part));
-                    s.markers("<|im_end|>\n");
-                }
-                Role::Tool => {
-                    s.markers("<|im_start|>tool\n");
-                    m.content.iter().for_each(|part| s.text(part));
-                    s.markers("\n<|im_end|>\n");
-                }
-                Role::Assistant => {
-                    s.assistant(m);
-                    s.markers("<|im_end|>");
-                    s.markers("\n");
-                }
-            }
-            turns.push((Some(m.role), s.0));
-        }
-
-        let mut s = Segments::default();
-        s.markers("<|im_start|>assistant\n");
-        s.markers("<think>");
-        if self.effort == Effort::Off {
-            s.markers("</think>");
-        }
-        turns.push((None, s.0));
-        turns
     }
 }
+
+/// Who a turn is from, and its text. The one that the model is to write has no role.
+type Turn = (Option<Role>, Vec<Segment>);
 
 #[derive(Default)]
 struct Segments(Vec<Segment>);
@@ -210,42 +199,14 @@ impl Segments {
         }
     }
 
-    fn tools(&mut self, tools: &[Tool]) {
-        self.markers(
-            "# Tools\n\nYou may call one or more functions to assist with the user query.\n\n\
-             You are provided with function signatures within <tools></tools> XML tags:\n<tools>\n",
-        );
-        for t in tools {
-            self.text(dumps(&t.definition));
-            self.markers("\n");
+    /// The function and its parameters, as both formats write them.
+    fn call(&mut self, call: &Call) {
+        let mut body = format!("<function={}>\n", call.name);
+        for (name, value) in &call.arguments {
+            let value = value.as_str().map_or_else(|| dumps(value), String::from);
+            body.push_str(&format!("<parameter={name}>\n{value}\n</parameter>\n"));
         }
-        self.markers("</tools>\n\nIf you choose to call a function, use exactly this format:\n");
-        self.markers("<tool_call>\n");
-        self.text(
-            "<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n",
-        );
-        self.markers("</tool_call>");
-    }
-
-    /// All but the end of the turn.
-    fn assistant(&mut self, m: &Message) {
-        self.markers("<|im_start|>assistant\n");
-        self.markers("<think>");
-        self.text(m.reasoning.trim_matches(is_space));
-        self.markers("</think>");
-        for part in trim_parts(&m.content) {
-            self.text(part);
-        }
-        for call in &m.calls {
-            self.markers("<tool_call>\n");
-            let mut body = format!("<function={}>\n", call.name);
-            for (name, value) in &call.arguments {
-                let value = value.as_str().map_or_else(|| dumps(value), String::from);
-                body.push_str(&format!("<parameter={name}>\n{value}\n</parameter>\n"));
-            }
-            self.text(body + "</function>\n");
-            self.markers("</tool_call>");
-        }
+        self.text(body + "</function>\n");
     }
 }
 

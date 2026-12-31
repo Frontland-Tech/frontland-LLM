@@ -352,23 +352,42 @@ fn response_format(body: &Value, prompt: &mut Prompt) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use fl_tokenizer::Markers;
+    use fl_chat::Style;
+    use fl_gguf::Gguf;
+    use fl_tokenizer::{Markers, Tokenizer};
 
     use super::*;
+
+    fn golden(text: &str) -> Vec<Value> {
+        let cases: Vec<Value> = serde_json::from_str(text).unwrap();
+        assert!(cases.len() >= 10);
+        cases
+    }
 
     /// `tests/data/chat.json` comes from the model's own encoder, by `tools/chat_golden.py`.
     #[test]
     fn same_segments_as_the_official_encoder() {
-        let cases: Vec<Value> = serde_json::from_str(include_str!("../tests/data/chat.json")).unwrap();
-        assert!(cases.len() >= 10);
-        for case in cases {
+        for case in golden(include_str!("../tests/data/chat.json")) {
             let ours: Vec<Value> = prompt(&case["request"])
                 .unwrap()
-                .segments()
+                .segments(Style::Qwen4)
                 .into_iter()
                 .map(|s| json!([s.text, s.markers == Markers::Parse]))
                 .collect();
             assert_eq!(Value::Array(ours), case["segments"], "{}", case["request"]);
+        }
+    }
+
+    /// `tests/data/chat-flash-next.json` comes from the template in the model's file, by the same program.
+    #[test]
+    fn same_text_and_tokens_as_the_template() {
+        let g = Gguf::open(concat!(env!("CARGO_MANIFEST_DIR"), "/../fl-tokenizer/tests/data/golden.gguf")).unwrap();
+        let tokenizer = Tokenizer::read(|k| g.get(k)).unwrap();
+        for case in golden(include_str!("../tests/data/chat-flash-next.json")) {
+            let (ours, text) = (prompt(&case["request"]).unwrap(), case["text"].as_str().unwrap());
+            let joined: String = ours.segments(Style::FlashNext).into_iter().map(|s| s.text).collect();
+            assert_eq!(joined, text, "{}", case["request"]);
+            assert_eq!(ours.encode(&tokenizer, Style::FlashNext).tokens, tokenizer.encode(text, Markers::Parse));
         }
     }
 }

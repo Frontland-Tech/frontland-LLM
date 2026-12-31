@@ -25,7 +25,7 @@ fn decodes_like_ggml() {
         }
         types += 1;
     }
-    assert_eq!(types, 8);
+    assert_eq!(types, 21);
 }
 
 /// A slow and obvious product must agree with the parallel one, and an input's result may not depend on the others.

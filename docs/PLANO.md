@@ -75,9 +75,27 @@ Conferido:
 - Claude Code 2.1.358 e OpenCode 1.19.6 corrigiram um erro num arquivo com o Qwen4 real: leram, editaram e
   explicaram. Para caber no tempo do processador, os dois rodaram só com as ferramentas de ler e editar, um prompt de
   sistema curto e sem raciocínio. **Falta** repetir com a configuração completa, o que só é prático na GPU.
-
 - Todos os testes passam com o processador emulado pelo QEMU como Westmere (SSE4.2, sem AVX), a geração do X5670. O
   processador real ainda não foi testado: `tools/check.sh`.
+
+## Fase 4, a parte do processador
+
+O Flash-Next usa a mesma conta que o Qwen4, com outras dimensões. Faltavam os formatos de peso e o de conversa.
+
+- **Formatos.** Os 13 tipos que faltavam (de `IQ1_S` a `Q5_1`) decodificam como no ggml. Com eles abrem todas as versões
+  publicadas pela ISTA DASLab, pela Unsloth e pela ggml-org que foram olhadas, menos a NVFP4.
+- **Modelo real.** Com o IQ2_XS da ISTA DASLab, 112 de 112 escolhas são iguais às do llama.cpp exato. Num texto de 27
+  tokens nenhum logit difere mais que 0,00002. Num de 85 a diferença chega a 0,34 a partir do token 33: ali dois
+  experts da camada 20 disputam a última vaga com probabilidades a 7 partes em 10 milhões uma da outra, e cada engine
+  fica com um. Forçando a mesma escolha, a diferença volta a 0,00002. A Fase 2 tem de comparar levando isso em conta.
+- **Conversa.** O texto é igual ao do template do modelo (`tools/chat_golden.py`). Ao contrário do Qwen4, ele é
+  tokenizado inteiro: um ponto e a quebra de linha que o segue são um token só. Marcadores escritos numa mensagem
+  continuam sendo texto, o que o template não garante.
+- **Servidor.** Com o modelo real ele chamou uma ferramenta e respondeu a partir do resultado, e o segundo pedido
+  reaproveitou os 306 tokens do primeiro. Faltam o Claude Code e o OpenCode, lentos demais no processador.
+- **Tamanhos no IQ2_XS.** Os experts somam 35,5 GB, cada um tem 1,4 MB, e um token usa 480 deles: 0,7 GB. O resto do
+  modelo tem 3,8 GB. A tabela de n-gramas tem 28,8 GB, dos quais um token lê 16 linhas.
+- **Falta** o drafting (MTP), que não vem nesses arquivos e só dá para avaliar com a velocidade da GPU.
 
 ## Hipóteses a medir
 

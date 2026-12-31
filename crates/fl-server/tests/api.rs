@@ -8,6 +8,7 @@ use std::thread;
 use axum::Router;
 use axum::body::Body;
 use axum::http::Request;
+use fl_chat::Style;
 use fl_gguf::Gguf;
 use fl_server::{Backend, Options, Sampling, router, work};
 use fl_tokenizer::{Markers, Tokenizer};
@@ -31,6 +32,11 @@ const TURNS: &[(&str, &str)] = &[
         "duas",
         "<think></think><tool_call>\n<function=soma>\n</function>\n</tool_call><tool_call>\n<function=soma>\n</function>\n</tool_call>",
     ),
+    (
+        "obrigue",
+        "<think>\nSim\n</think>\n\n<tool_call>\n<function=soma>\n<parameter=a>\n7\n</parameter>\n</function>\n</tool_call>",
+    ),
+    ("devaneie", "<think>\na b c d e f g h"),
     ("errada", "<think></think><tool_call>\n<function=apaga>\n</function>\n</tool_call>"),
     ("conte", "<think></think>um dois três quatro"),
     ("divague", "<think>a b c d e f g h"),
@@ -106,11 +112,12 @@ struct Server {
     gate: Arc<Mutex<()>>,
 }
 
-fn server_with(cache: usize, api_key: Option<&str>) -> Server {
+fn server_with(style: Style, cache: usize, api_key: Option<&str>) -> Server {
     let g = Gguf::open(concat!(env!("CARGO_MANIFEST_DIR"), "/../fl-tokenizer/tests/data/golden.gguf")).unwrap();
     let tokenizer = Arc::new(Tokenizer::read(|k| g.get(k)).unwrap());
     let options = Options {
         model: "tiny".into(),
+        style,
         context: 1000,
         sampling: Sampling::default(),
         api_key: api_key.map(String::from),
@@ -123,7 +130,7 @@ fn server_with(cache: usize, api_key: Option<&str>) -> Server {
 }
 
 fn server() -> Server {
-    server_with(1 << 20, None)
+    server_with(Style::Qwen4, 1 << 20, None)
 }
 
 impl Server {
@@ -232,6 +239,22 @@ async fn openai_calls() {
     let (_, r) = s.post(CHAT, forced).await;
     assert_eq!(r["choices"][0]["message"]["reasoning_content"], "Sim");
     assert_eq!(r["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"], r#"{"a":7}"#);
+}
+
+/// What the server writes for the model must be cut into tokens as the model cuts it, or the reciter loses its place.
+#[tokio::test]
+async fn flash_next_forced_turns() {
+    let s = server_with(Style::FlashNext, 1 << 20, None);
+    let forced = json!({"messages": user("obrigue"), "tools": openai_tools(), "tool_choice": "required"});
+    let (_, r) = s.post(CHAT, forced).await;
+    assert_eq!(r["choices"][0]["message"]["reasoning_content"], "Sim");
+    assert_eq!(r["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"], r#"{"a":7}"#);
+
+    let budget = json!({"messages": user("devaneie"), "max_tokens": 50,
+                        "thinking": {"type": "enabled", "budget_tokens": 3}});
+    let (_, r) = s.post(MESSAGES, budget).await;
+    assert_eq!(r["content"][0]["thinking"], "a b", "{r}");
+    assert_eq!(r["stop_reason"], "end_turn");
 }
 
 #[tokio::test]
@@ -376,7 +399,7 @@ async fn a_long_conversation_survives_a_short_one() {
     assert!(r["usage"]["cache_read_input_tokens"].as_u64().unwrap() >= read);
 
     // With no memory to spare only the last conversation stays, of which this one shares the instructions.
-    let s = server_with(0, None);
+    let s = server_with(Style::Qwen4, 0, None);
     s.post(MESSAGES, ask(&user(&"palavra ".repeat(100)))).await;
     s.post(MESSAGES, ask(&user("conte"))).await;
     let (_, r) = s.post(MESSAGES, ask(&user(&"palavra ".repeat(100)))).await;
@@ -401,7 +424,7 @@ async fn stops_when_the_client_leaves() {
 
 #[tokio::test]
 async fn asks_for_the_key() {
-    let s = server_with(1 << 20, Some("segredo"));
+    let s = server_with(Style::Qwen4, 1 << 20, Some("segredo"));
     let get = |name: &str, value: &str| Request::get("/v1/models").header(name, value).body(Body::empty()).unwrap();
     assert_eq!(s.send(get("x-api-key", "segredo")).await.0, 200);
     assert_eq!(s.send(get("authorization", "Bearer segredo")).await.0, 200);

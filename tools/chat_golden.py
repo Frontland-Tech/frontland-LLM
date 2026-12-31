@@ -1,19 +1,16 @@
 #!/usr/bin/env python3
-"""Writes how the official encoder lays out conversations, for ours to be compared with.
+"""Writes how the official code lays out conversations, for ours to be compared with.
 
     python tools/chat_golden.py encoding_qwen4.py crates/fl-server/tests/data/chat.json
+    python tools/chat_golden.py chat_template.jinja crates/fl-server/tests/data/chat-flash-next.json
 
-`encoding_qwen4.py` is in the model's repository on Hugging Face. Each case is a request in OpenAI's form and the
-segments it gives: their text, and whether markers in it count.
+Both sources are in the models' repositories on Hugging Face; the second needs `pip install transformers jinja2`.
+Each case is a request in OpenAI's form and what it gives. For Qwen4 that is the segments: their text, and whether
+markers in it count. For Flash-Next, whose template joins everything, it is the text.
 """
 import importlib.util
 import json
 import sys
-
-spec = importlib.util.spec_from_file_location("encoding", sys.argv[1])
-encoding = importlib.util.module_from_spec(spec)
-sys.modules["encoding"] = encoding
-spec.loader.exec_module(encoding)
 
 
 def user(text):
@@ -50,7 +47,43 @@ CASES = [
         {"role": "system", "content": "Mudou."}, user("2")]},
 ]
 
+# What the template refuses, or lays out in another way on purpose, is left out: see `flash_next.rs`.
+SYSTEM = {"role": "system", "content": " Seja breve.\n"}
+FLASH_NEXT = [
+    {"messages": [user("Olá")]},
+    {"messages": [user(" Olá.\n\n")], "reasoning_effort": "off"},
+    {"messages": [user("Olá")], "reasoning_effort": "medium"},
+    {"messages": [user("Olá")], "reasoning_effort": "high", "tools": [READ]},
+    {"messages": [SYSTEM, user("Olá")], "reasoning_effort": "low"},
+    {"messages": [SYSTEM, {"role": "developer", "content": "Sempre."}, user("Olá")], "reasoning_effort": "off"},
+    {"messages": [SYSTEM, {"role": "system", "content": " "}, user("Olá")], "tools": [READ, READ]},
+    {"messages": [user("Leia"), CALLS, result("a", "um.\n"), result("b", " dois}\n\n"), user("E?")], "tools": [READ]},
+    {"messages": [user("Leia"), {**CALLS, "content": None}, result("a", "um"), result("b", "")], "reasoning_effort": "off"},
+    {"messages": [user("1"), {"role": "assistant", "content": "\x1c um! \u00a0"}, user("2"), {
+        "role": "assistant", "content": "x", "tool_calls": [call("c", "now", {})]}, result("c", "3")]},
+    {"messages": [user([{"type": "text", "text": " a"}, {"type": "text", "text": "b. "}]), {
+        "role": "assistant", "content": "c", "reasoning_content": " d\n"}, user("")]},
+]
+
 out = []
+if sys.argv[1].endswith(".jinja"):
+    from transformers.utils.chat_template_utils import render_jinja_template
+    for request in FLASH_NEXT:
+        messages = json.loads(json.dumps(request["messages"]))
+        for message in messages:        # the template wants the arguments parsed
+            for c in message.get("tool_calls", []):
+                c["function"]["arguments"] = json.loads(c["function"]["arguments"])
+        effort = request.get("reasoning_effort")
+        options = {"enable_thinking": False} if effort == "off" else {"reasoning_effort": effort} if effort else {}
+        texts, _ = render_jinja_template([messages], request.get("tools"), chat_template=open(sys.argv[1]).read(),
+                                         add_generation_prompt=True, **options)
+        out.append({"request": request, "text": texts[0]})
+    CASES = []
+else:
+    spec = importlib.util.spec_from_file_location("encoding", sys.argv[1])
+    encoding = importlib.util.module_from_spec(spec)
+    sys.modules["encoding"] = encoding
+    spec.loader.exec_module(encoding)
 for request in CASES:
     encoder = encoding.Qwen4ChatEncoder(None)
     segments = encoder.encode(request["messages"], request.get("tools"), add_generation_prompt=True,

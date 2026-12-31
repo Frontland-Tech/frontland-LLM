@@ -50,7 +50,7 @@ type Body = std::result::Result<Json<Value>, JsonRejection>;
 
 pub async fn count_tokens(State(app): State<Arc<App>>, body: Body) -> Answer {
     let Json(body) = body.map_err(|e| Refusal::from(e.body_text()))?;
-    let tokens = prompt(&body)?.encode(&app.tokenizer).tokens.len();
+    let tokens = prompt(&body)?.encode(&app.tokenizer, app.options.style).tokens.len();
     Ok(Json(json!({"input_tokens": tokens})).into_response())
 }
 

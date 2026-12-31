@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
-use fl_chat::{Piece, Reply};
+use fl_chat::{Piece, Reply, Style};
 use fl_tokenizer::{Markers, Tokenizer};
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -19,6 +19,7 @@ pub struct Job {
     pub prompt: Vec<u32>,
     /// Where other requests may part from this one.
     pub checkpoints: Vec<usize>,
+    pub style: Style,
     pub reply: Reply,
     pub sampling: Sampling,
     pub max_tokens: usize,
@@ -138,10 +139,12 @@ fn run<B: Backend>(
         if !reply.is_thinking()
             && let Some(call) = must_call.take()
         {
+            let start = if tokens > 0 { job.style.call_after_thinking() } else { "<tool_call>\n" };
+            forced.extend(tokenizer.encode(start, Markers::Parse));
             forced.extend(call.tokens(tokenizer));
         }
-        if reply.is_thinking() && job.thinking_budget.is_some_and(|b| thinking_tokens >= b) {
-            forced.extend(tokenizer.encode("</think>", Markers::Parse));
+        if forced.is_empty() && reply.is_thinking() && job.thinking_budget.is_some_and(|b| thinking_tokens >= b) {
+            forced.extend(tokenizer.encode(job.style.end_of_thinking(), Markers::Parse));
         }
         let token = forced.pop_front().unwrap_or_else(|| sampler.pick(&mut logits));
         if reply.is_end(token) {
@@ -172,15 +175,13 @@ fn run<B: Backend>(
 }
 
 impl MustCall {
-    /// The start of the call. It is cut where the model itself would cut it into tokens.
+    /// How the call goes on after its marker. It is cut where the model itself would cut it into tokens.
     fn tokens(&self, tokenizer: &Tokenizer) -> Vec<u32> {
-        let mut tokens = tokenizer.encode("<tool_call>\n", Markers::Parse);
         let start = match self {
             MustCall::Any => "<function".into(),
             MustCall::Named(name) => format!("<function={name}>\n"),
         };
-        tokens.extend(tokenizer.encode(&start, Markers::AsText));
-        tokens
+        tokenizer.encode(&start, Markers::AsText)
     }
 }
 

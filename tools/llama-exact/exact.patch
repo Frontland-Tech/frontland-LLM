@@ -1,8 +1,8 @@
 diff --git a/ggml/src/ggml-cpu/ggml-cpu.c b/ggml/src/ggml-cpu/ggml-cpu.c
-index b9f67ba..5b59035 100644
+index b9f67ba..46a20a8 100644
 --- a/ggml/src/ggml-cpu/ggml-cpu.c
 +++ b/ggml/src/ggml-cpu/ggml-cpu.c
-@@ -215,6 +215,27 @@ typedef pthread_t ggml_thread_t;
+@@ -215,6 +215,40 @@ typedef pthread_t ggml_thread_t;
  #include <TargetConditionals.h>
  #endif
  
@@ -26,11 +26,24 @@ index b9f67ba..5b59035 100644
 +EXACT_DOT(IQ4_NL)
 +EXACT_DOT(IQ4_XS)
 +EXACT_DOT(BF16)
++EXACT_DOT(Q2_0)
++EXACT_DOT(Q4_0)
++EXACT_DOT(Q5_0)
++EXACT_DOT(Q5_1)
++EXACT_DOT(Q2_K)
++EXACT_DOT(Q3_K)
++EXACT_DOT(IQ1_S)
++EXACT_DOT(IQ1_M)
++EXACT_DOT(IQ2_XXS)
++EXACT_DOT(IQ2_XS)
++EXACT_DOT(IQ2_S)
++EXACT_DOT(IQ3_XXS)
++EXACT_DOT(IQ3_S)
 +
  static const struct ggml_type_traits_cpu type_traits_cpu[GGML_TYPE_COUNT] = {
      [GGML_TYPE_F32] = {
          .from_float               = (ggml_from_float_t) ggml_cpu_fp32_to_fp32,
-@@ -428,6 +449,14 @@ static const struct ggml_type_traits_cpu type_traits_cpu[GGML_TYPE_COUNT] = {
+@@ -428,6 +462,27 @@ static const struct ggml_type_traits_cpu type_traits_cpu[GGML_TYPE_COUNT] = {
      [GGML_TYPE_I32] = {
          .from_float               = (ggml_from_float_t) ggml_cpu_fp32_to_i32,
      },
@@ -42,10 +55,23 @@ index b9f67ba..5b59035 100644
 +    EXACT(IQ4_NL, quantize_row_iq4_nl)
 +    EXACT(IQ4_XS, quantize_row_iq4_xs)
 +    EXACT(BF16, ggml_cpu_fp32_to_bf16)
++    EXACT(Q2_0, quantize_row_q2_0)
++    EXACT(Q4_0, quantize_row_q4_0)
++    EXACT(Q5_0, quantize_row_q5_0)
++    EXACT(Q5_1, quantize_row_q5_1)
++    EXACT(Q2_K, quantize_row_q2_K)
++    EXACT(Q3_K, quantize_row_q3_K)
++    EXACT(IQ1_S, NULL)
++    EXACT(IQ1_M, NULL)
++    EXACT(IQ2_XXS, NULL)
++    EXACT(IQ2_XS, NULL)
++    EXACT(IQ2_S, NULL)
++    EXACT(IQ3_XXS, NULL)
++    EXACT(IQ3_S, NULL)
  };
  
  const struct ggml_type_traits_cpu * ggml_get_type_traits_cpu(enum ggml_type type) {
-@@ -1373,7 +1402,7 @@ void ggml_compute_forward_mul_mat(
+@@ -1373,7 +1428,7 @@ void ggml_compute_forward_mul_mat(
      }
  
      // If tiled is supported, it will execute the full op here and we return
@@ -54,7 +80,7 @@ index b9f67ba..5b59035 100644
          ggml_compute_forward_mul_mat_scale(params, dst);
          return;
      }
-@@ -1871,7 +1900,7 @@ static void ggml_compute_forward_mul_mat_id(
+@@ -1871,7 +1926,7 @@ static void ggml_compute_forward_mul_mat_id(
          }
  
          // tiled takes over if profitable for this expert (see tiled.h)
@@ -63,3 +89,16 @@ index b9f67ba..5b59035 100644
              continue;
          }
  
+diff --git a/src/llama-mmap.cpp b/src/llama-mmap.cpp
+index 5f158b6..8ceb53f 100644
+--- a/src/llama-mmap.cpp
++++ b/src/llama-mmap.cpp
+@@ -711,7 +711,7 @@ struct llama_mmap::impl {
+         size = file->size();
+         int fd = file->file_id();
+         int flags = MAP_SHARED;
+-        if (numa) { prefetch = 0; }
++        if (numa || getenv("NO_PREFETCH")) { prefetch = 0; }
+ #ifdef __linux__
+         if (posix_fadvise(fd, 0, 0, POSIX_FADV_SEQUENTIAL)) {
+             LLAMA_LOG_WARN("warning: posix_fadvise(.., POSIX_FADV_SEQUENTIAL) failed: %s\n",
