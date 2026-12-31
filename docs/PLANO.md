@@ -43,6 +43,19 @@ Se a Fase 2 terminar longe do primeiro resultado, o projeto para e é reavaliado
 - No Qwen4, marcadores escritos por usuários (`<think>`) são texto comum. O servidor da Fase 3 deve codificar o
   conteúdo das mensagens com `Markers::AsText`, e não o prompt inteiro já montado.
 
+## Conferido na Fase 1
+
+- **Implementação oficial.** Num Qwen4 minúsculo e aleatório, os logits diferem dos do `transformers` 5.27.1 em
+  0,0001 no máximo. O código oficial em `f32` difere de si mesmo em `f64` pelo mesmo tanto.
+- **Modelo real.** Com o UD-IQ4_XS, 83 de 83 escolhas são iguais às do llama.cpp, e nenhum logit difere mais que
+  0,00002. Para isso o llama.cpp foi alterado para multiplicar pesos decodificados por ativações `f32`.
+- **Atenção esparsa.** O mesmo vale para 200 tokens com o limite do seletor reduzido de 2.048 para 64.
+- **Ruído do llama.cpp.** Sem a alteração, ele quantiza as ativações em 8 bits e troca 6% das escolhas (KL 0,03). A
+  perda média em texto não piora. Kernels inteiros na GPU devem ser julgados contra essa medida.
+- **Repetível.** O resultado tem os mesmos bits com SSE4.2 ou AVX2 e com qualquer divisão do prompt.
+
+Para conferir outra máquina com os pesos reais, veja `crates/fl-engine/tests/real.rs`.
+
 ## Hipóteses a medir
 
 - Projeções densas do prompt em INT8 (`dp4a`) no lugar de FP32.

@@ -13,9 +13,12 @@ fl-gguf = { path = "crates/fl-gguf" }
 fl-model = { path = "crates/fl-model" }
 fl-tokenizer = { path = "crates/fl-tokenizer" }
 fl-cpu = { path = "crates/fl-cpu" }
+fl-tensor = { path = "crates/fl-tensor" }
+fl-engine = { path = "crates/fl-engine" }
 aho-corasick = "1"
 clap = { version = "4", features = ["derive"] }
 memmap2 = "0.9"
+rayon = "1"
 regex = "1"
 unicode-normalization = "0.1"
 
@@ -29,3 +32,10 @@ undocumented_unsafe_blocks = "deny"
 lto = "fat"
 codegen-units = 1
 debug = "line-tables-only"
+
+# The tests run whole models; unoptimized kernels make them needlessly slow.
+[profile.dev.package.fl-tensor]
+opt-level = 3
+
+[profile.dev.package.fl-engine]
+opt-level = 2

@@ -30,6 +30,13 @@ fn inspect_explains_an_unsupported_model() {
 }
 
 #[test]
+fn run_explains_an_unsupported_model() {
+    let o = frontland(&["run", GOLDEN, "Olá"]);
+    assert!(!o.status.success());
+    assert!(String::from_utf8_lossy(&o.stderr).contains("architecture"));
+}
+
+#[test]
 fn errors_go_to_stderr() {
     let o = frontland(&["inspect", "/no/such.gguf"]);
     assert!(!o.status.success() && o.stdout.is_empty());

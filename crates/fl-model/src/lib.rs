@@ -168,9 +168,25 @@ impl Config {
         if k.size_or("ssm.inner_size", self.delta_net.value_dim())? != self.delta_net.value_dim() {
             return Err(k.bad("ssm.inner_size", "is not state_size x time_step_rank"));
         }
+        let (a, i, d) = (&self.attention, &self.indexer, &self.delta_net);
+        if a.kv_heads == 0 || self.hyper.streams == 0 || d.key_heads == 0 || d.conv_kernel == 0 {
+            return Err(Error::new(format!("{QWEN4}: a head, stream or convolution count is zero")));
+        }
+        if a.rope_dims > a.head_dim.min(i.key_dim) || !a.rope_dims.is_multiple_of(2) {
+            return Err(k.bad("rope.dimension_count", &format!("is {}, which does not fit the heads", a.rope_dims)));
+        }
+        if d.state > 256 {
+            return Err(k.bad("ssm.state_size", &format!("is {}, more than 256", d.state)));
+        }
         let n = &self.ngram;
-        if n.head_offsets.len() != n.head_vocab_sizes.len() {
-            return Err(k.bad("ple.head_offsets", "and ple.head_vocab_sizes differ in length"));
+        if n.size == 0 || n.conv_kernel == 0 || n.head_vocab_sizes.contains(&0) {
+            return Err(Error::new(format!("{QWEN4}: an n-gram size is zero")));
+        }
+        if n.head_offsets.len() != (n.size - 1) * n.heads || n.head_vocab_sizes.len() != n.head_offsets.len() {
+            return Err(k.bad("ple.head_offsets", "or ple.head_vocab_sizes has the wrong length"));
+        }
+        if n.multipliers.len() != n.size {
+            return Err(k.bad("ple.layer_multipliers", "has the wrong length"));
         }
         if let Some(l) = n.layers.iter().find(|&&l| l >= self.layers.len()) {
             return Err(k.bad("ple.layers", &format!("names layer {l} of {}", self.layers.len())));
