@@ -1,0 +1,4 @@
+# x86-64-v2 = SSE4.2 + POPCNT: the Xeon X5670 floor. Anything newer (AVX2, AVX-512) must be
+# chosen at run time through fl-cpu, never assumed at compile time.
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "target-cpu=x86-64-v2"]

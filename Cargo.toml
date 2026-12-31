@@ -1,0 +1,30 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.90"
+publish = false
+
+[workspace.dependencies]
+fl-gguf = { path = "crates/fl-gguf" }
+fl-model = { path = "crates/fl-model" }
+fl-tokenizer = { path = "crates/fl-tokenizer" }
+fl-cpu = { path = "crates/fl-cpu" }
+aho-corasick = "1"
+clap = { version = "4", features = ["derive"] }
+memmap2 = "0.9"
+regex = "1"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "deny"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+debug = "line-tables-only"
