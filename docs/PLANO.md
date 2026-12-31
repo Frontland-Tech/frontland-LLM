@@ -56,6 +56,29 @@ Se a Fase 2 terminar longe do primeiro resultado, o projeto para e é reavaliado
 
 Para conferir outra máquina com os pesos reais, veja `crates/fl-engine/tests/real.rs`.
 
+## Fase 3, adiantada
+
+A Fase 2 precisa da P6000, então o servidor foi feito antes, sobre o motor de processador. Ele fala com o motor só pelo
+trait `Backend` (`crates/fl-server/src/lib.rs`), que é o que a GPU terá de implementar.
+
+- **Cache de conversa.** O estado do DeltaNet (63 MB no Qwen4) não volta atrás; o da atenção (41 KB por token, em
+  `f32`) só cresce e pode ser cortado. Por isso cada conversa guarda até seis cópias do primeiro: no fim das
+  instruções, no começo da última mensagem do usuário e no fim de cada prompt.
+- **Claude Code.** A primeira linha do seu prompt de sistema muda a cada pedido (`x-anthropic-billing-header`). Ela é
+  descartada, ou nada do prompt seria reaproveitado.
+- **Pouca RAM.** Os experts escolhidos são pedidos ao disco antes da conta. Com o arquivo fora da memória, isso levou a
+  leitura de 0,9 para 3,3 tok/s e a geração de 0,65 para 2,0 tok/s (43 e 12 tokens, uma medida de cada).
+
+Conferido:
+
+- As conversas são montadas exatamente como no codificador oficial do Qwen4 (`tools/chat_golden.py`).
+- Claude Code 2.1.358 e OpenCode 1.19.6 corrigiram um erro num arquivo com o Qwen4 real: leram, editaram e
+  explicaram. Para caber no tempo do processador, os dois rodaram só com as ferramentas de ler e editar, um prompt de
+  sistema curto e sem raciocínio. **Falta** repetir com a configuração completa, o que só é prático na GPU.
+
+- Todos os testes passam com o processador emulado pelo QEMU como Westmere (SSE4.2, sem AVX), a geração do X5670. O
+  processador real ainda não foi testado: `tools/check.sh`.
+
 ## Hipóteses a medir
 
 - Projeções densas do prompt em INT8 (`dp4a`) no lugar de FP32.

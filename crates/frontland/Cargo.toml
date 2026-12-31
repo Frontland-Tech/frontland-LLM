@@ -7,10 +7,12 @@ publish.workspace = true
 
 [dependencies]
 clap.workspace = true
+fl-chat.workspace = true
 fl-cpu.workspace = true
 fl-engine.workspace = true
 fl-gguf.workspace = true
 fl-model.workspace = true
+fl-server.workspace = true
 fl-tokenizer.workspace = true
 
 [lints]

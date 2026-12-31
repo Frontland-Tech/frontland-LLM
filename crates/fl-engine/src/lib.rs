@@ -44,6 +44,10 @@ enum MixerState {
     Attention(AttentionState),
 }
 
+/// A point that a state can go back to. It does not hold what attention keeps of each token, which only the state
+/// has, so it stays small however long the text is.
+pub struct Checkpoint(State);
+
 /// The tokens to give logits for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Logits {
@@ -59,6 +63,44 @@ impl State {
 
     pub fn is_empty(&self) -> bool {
         self.tokens == 0
+    }
+
+    pub fn checkpoint(&self) -> Checkpoint {
+        let layers = self.layers.iter().map(|l| LayerState {
+            mixer: match &l.mixer {
+                MixerState::DeltaNet(s) => MixerState::DeltaNet(s.clone()),
+                MixerState::Attention(s) => MixerState::Attention(s.without_cells()),
+            },
+            ngram: l.ngram.clone(),
+        });
+        Checkpoint(State { tokens: self.tokens, layers: layers.collect() })
+    }
+
+    /// Memory used.
+    pub fn bytes(&self) -> usize {
+        let layer = |l: &LayerState| {
+            l.ngram.as_ref().map_or(0, NgramState::bytes)
+                + match &l.mixer {
+                    MixerState::DeltaNet(s) => s.bytes(),
+                    MixerState::Attention(s) => s.bytes(),
+                }
+        };
+        self.layers.iter().map(layer).sum()
+    }
+}
+
+impl Checkpoint {
+    /// How many tokens had been read.
+    pub fn len(&self) -> usize {
+        self.0.tokens
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn bytes(&self) -> usize {
+        self.0.bytes()
     }
 }
 
@@ -86,6 +128,31 @@ impl<'m> Engine<'m> {
             ngram: layer.ngram.as_ref().map(|_| NgramState::new(&self.config)),
         });
         State { tokens: 0, layers: layers.collect() }
+    }
+
+    /// Takes `state` back to a checkpoint made from it, or from the state it was branched from.
+    pub fn rewind(&self, state: &mut State, to: &Checkpoint) {
+        assert!(to.len() <= state.len(), "a checkpoint is behind the state it came from");
+        let mut target = to.0.clone();
+        for (new, old) in target.layers.iter_mut().zip(&mut state.layers) {
+            if let (MixerState::Attention(new), MixerState::Attention(old)) = (&mut new.mixer, &mut old.mixer) {
+                new.cells = std::mem::take(&mut old.cells);
+                new.cells.truncate(&self.config, to.len());
+            }
+        }
+        *state = target;
+    }
+
+    /// The state at a checkpoint made from `state`, which stays as it is.
+    pub fn branch(&self, state: &State, at: &Checkpoint) -> State {
+        assert!(at.len() <= state.len(), "a checkpoint is behind the state it came from");
+        let mut target = at.0.clone();
+        for (new, old) in target.layers.iter_mut().zip(&state.layers) {
+            if let (MixerState::Attention(new), MixerState::Attention(old)) = (&mut new.mixer, &old.mixer) {
+                new.cells = old.cells.first(&self.config, at.len());
+            }
+        }
+        target
     }
 
     /// Reads `tokens` after those `state` has read. Returns the logits of the asked tokens, one after another.

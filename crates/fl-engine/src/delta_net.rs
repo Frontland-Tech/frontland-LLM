@@ -34,6 +34,10 @@ impl DeltaNetState {
         let channels = c.state * (2 * c.key_heads + c.value_heads);
         Self { recent: vec![0.0; (c.conv_kernel - 1) * channels], heads: vec![0.0; c.value_heads * c.state * c.state] }
     }
+
+    pub fn bytes(&self) -> usize {
+        size_of::<f32>() * (self.recent.len() + self.heads.len())
+    }
 }
 
 pub fn forward(w: &DeltaNetWeights, c: &DeltaNet, eps: f64, state: &mut DeltaNetState, x: &[f32]) -> Vec<f32> {

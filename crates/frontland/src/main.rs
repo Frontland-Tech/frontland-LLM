@@ -2,15 +2,18 @@
 
 use std::collections::BTreeMap;
 use std::io::{self, BufWriter, Write};
+use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
+use fl_chat::{Effort, Format, Message, Piece, Prompt, Reply, Role};
 use fl_engine::{Engine, Logits};
 use fl_gguf::{DType, Model, Tensor};
 use fl_model::Config;
-use fl_tokenizer::{Decoder, Markers, Tokenizer};
+use fl_server::{Options, Sampler, Sampling};
+use fl_tokenizer::{Markers, Tokenizer};
 
 const GIB: f64 = (1u64 << 30) as f64;
 
@@ -39,6 +42,8 @@ enum Command {
         #[arg(long, conflicts_with = "no_think")]
         raw: bool,
     },
+    /// Answer programs over HTTP, as the OpenAI and Anthropic APIs do
+    Serve(Serve),
     /// Show what this computer offers
     Doctor,
     /// Show what a GGUF model file holds
@@ -67,14 +72,42 @@ enum Command {
     },
 }
 
+#[derive(Args)]
+struct Serve {
+    /// The model; for a split model, any one of its files
+    model: PathBuf,
+    /// The address to listen on. Any but this computer's own needs an API key
+    #[arg(long, default_value = "127.0.0.1")]
+    host: IpAddr,
+    #[arg(long, default_value_t = 8080)]
+    port: u16,
+    /// Ask this key of every request
+    #[arg(long, env = "FRONTLAND_API_KEY", hide_env_values = true)]
+    api_key: Option<String>,
+    /// The model's name for clients; its own when absent
+    #[arg(long)]
+    name: Option<String>,
+    /// Tokens that a prompt and its reply may have together
+    #[arg(long, default_value_t = 131_072)]
+    context: usize,
+    /// Memory for past conversations; a quarter of this computer's when absent
+    #[arg(long)]
+    cache_mib: Option<usize>,
+}
+
 type AnyResult = Result<(), Box<dyn std::error::Error>>;
 
 fn main() -> ExitCode {
     let mut out = BufWriter::new(io::stdout().lock());
     let result = match Cli::parse().command {
-        Command::Run { model, prompt, max_tokens, no_think, raw } => {
-            run(&mut out, model, prompt, max_tokens, if raw { Prompt::Raw } else { Prompt::Chat { think: !no_think } })
-        }
+        Command::Run { model, prompt, max_tokens, no_think, raw } => run(
+            &mut out,
+            model,
+            prompt,
+            max_tokens,
+            if raw { Format::Raw } else { Format::Chat { thinking: !no_think } },
+        ),
+        Command::Serve(args) => serve(args),
         Command::Doctor => doctor(&mut out),
         Command::Inspect { model, tensors, metadata } => inspect(&mut out, model, tensors, metadata),
         Command::Tokenize { model, text, no_markers, pieces } => tokenize(&mut out, model, text, no_markers, pieces),
@@ -93,56 +126,59 @@ fn main() -> ExitCode {
     }
 }
 
-enum Prompt {
-    Raw,
-    Chat { think: bool },
-}
-
-impl Prompt {
-    fn encode(self, t: &Tokenizer, text: &str) -> Vec<u32> {
-        let Prompt::Chat { think } = self else { return t.encode(text, Markers::Parse) };
-        let (before, after) = if think {
-            let effort = "<|im_start|>system\nReasoning effort is set to high.<|im_end|>\n";
-            (format!("{effort}<|im_start|>user\n"), "<think>")
-        } else {
-            ("<|im_start|>user\n".into(), "<think></think>")
-        };
-        let mut ids = t.encode(&before, Markers::Parse);
-        ids.extend(t.encode(text.trim(), Markers::AsText));
-        ids.extend(t.encode(&format!("<|im_end|>\n<|im_start|>assistant\n{after}"), Markers::Parse));
-        ids
-    }
-}
-
-fn run(out: &mut impl Write, path: PathBuf, prompt: Option<String>, max_tokens: usize, format: Prompt) -> AnyResult {
+fn run(out: &mut impl Write, path: PathBuf, prompt: Option<String>, max_tokens: usize, format: Format) -> AnyResult {
     let model = Model::open(path)?;
     let tokenizer = Tokenizer::read(|k| model.get(k))?;
     let engine = Engine::new(&model)?;
-    let prompt = format.encode(&tokenizer, &text_or_stdin(prompt)?);
+    let text = text_or_stdin(prompt)?;
+    let prompt = match format {
+        Format::Raw => tokenizer.encode(&text, Markers::Parse),
+        Format::Chat { thinking } => {
+            let effort = if thinking { Effort::High } else { Effort::Off };
+            let messages = vec![Message::new(Role::User, text.trim())];
+            Prompt { messages, effort, ..Prompt::default() }.encode(&tokenizer).tokens
+        }
+    };
     if prompt.is_empty() {
         return Err("the prompt is empty".into());
     }
 
     let mut state = engine.start();
-    let mut decoder = Decoder::default();
+    let mut reply = Reply::new(&tokenizer, format, Vec::new(), Vec::new());
+    let mut sampler = Sampler::new(Sampling::default());
     let start = Instant::now();
     let mut logits = engine.forward(&mut state, &prompt, Logits::Last)?;
     let read = start.elapsed();
     let start = Instant::now();
     let mut generated = 0;
+    let mut pieces = Vec::new();
+    let mut thinking = false;
+    let mut show = |out: &mut dyn Write, pieces: &mut Vec<Piece>| -> io::Result<()> {
+        for piece in pieces.drain(..) {
+            let is_thinking = matches!(piece, Piece::Thinking(_));
+            if thinking && !is_thinking {
+                write!(out, "\n\n---\n\n")?;
+            }
+            thinking = is_thinking;
+            if let Piece::Thinking(text) | Piece::Text(text) = piece {
+                write!(out, "{text}")?;
+            }
+        }
+        out.flush()
+    };
     while generated < max_tokens && state.len() < engine.config().context {
-        let best = |a: &(usize, &f32), b: &(usize, &f32)| a.1.total_cmp(b.1);
-        let token = logits.iter().enumerate().max_by(best).map_or(0, |(i, _)| i as u32);
-        // The end of a turn, or of the text.
-        if tokenizer.is_control(token) {
+        let token = sampler.pick(&mut logits);
+        if reply.is_end(token) {
             break;
         }
-        write!(out, "{}", decoder.push(tokenizer.token_bytes(token).unwrap_or_default()))?;
-        out.flush()?;
         generated += 1;
+        reply.push(&tokenizer, token, &mut pieces);
+        show(out, &mut pieces)?;
         logits = engine.forward(&mut state, &[token], Logits::Last)?;
     }
-    writeln!(out, "{}", decoder.finish())?;
+    reply.finish(&mut pieces);
+    show(out, &mut pieces)?;
+    writeln!(out)?;
     let rate = |tokens: usize, seconds: f64| tokens as f64 / seconds.max(1e-9);
     eprintln!(
         "prompt: {} tokens, {:.2} tok/s; answer: {generated} tokens, {:.2} tok/s",
@@ -150,6 +186,34 @@ fn run(out: &mut impl Write, path: PathBuf, prompt: Option<String>, max_tokens: 
         rate(prompt.len(), read.as_secs_f64()),
         rate(generated, start.elapsed().as_secs_f64())
     );
+    Ok(())
+}
+
+fn serve(args: Serve) -> AnyResult {
+    let model = Model::open(args.model)?;
+    let tokenizer = Tokenizer::read(|k| model.get(k))?;
+    let engine = Engine::new(&model)?;
+    let number = |key: &str| model.get(key).and_then(|v| v.as_f64().or_else(|| v.as_u64().map(|n| n as f64)));
+    let options = Options {
+        model: args.name.unwrap_or_else(|| engine.config().name.clone()),
+        context: args.context.min(engine.config().context),
+        // What the model's makers recommend.
+        sampling: Sampling {
+            temperature: number("general.sampling.temp").unwrap_or(1.0) as f32,
+            top_k: number("general.sampling.top_k").unwrap_or(0.0) as usize,
+            top_p: number("general.sampling.top_p").unwrap_or(1.0) as f32,
+            min_p: number("general.sampling.min_p").unwrap_or(0.0) as f32,
+            ..Sampling::default()
+        },
+        api_key: args.api_key.filter(|k| !k.is_empty()),
+    };
+    let memory: u64 = fl_cpu::numa_nodes().iter().map(|n| n.memory_bytes).sum();
+    let cache = args.cache_mib.map_or(memory as usize / 4, |mib| mib << 20);
+    let about =
+        format!("{}, context {}, conversation cache {:.1} GiB", options.model, options.context, cache as f64 / GIB);
+    fl_server::serve(&engine, tokenizer, options, SocketAddr::new(args.host, args.port), cache, |address| {
+        eprintln!("{about}\nServing on http://{address}");
+    })?;
     Ok(())
 }
 

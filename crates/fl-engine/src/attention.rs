@@ -22,17 +22,56 @@ pub struct AttentionWeights<'a> {
 
 #[derive(Clone)]
 pub struct AttentionState {
-    keys: Vec<f32>,
-    values: Vec<f32>,
-    /// One key for each complete block.
-    blocks: Vec<f32>,
+    pub cells: Cells,
     /// The sum of the indexer keys in the block not complete yet.
     open: Vec<f32>,
 }
 
+/// What attention remembers of each token. It only grows, so forgetting the last tokens is cutting it.
+#[derive(Clone, Default)]
+pub struct Cells {
+    keys: Vec<f32>,
+    values: Vec<f32>,
+    /// One key for each complete block.
+    blocks: Vec<f32>,
+}
+
 impl AttentionState {
     pub fn new(c: &Indexer) -> Self {
-        Self { keys: Vec::new(), values: Vec::new(), blocks: Vec::new(), open: vec![0.0; c.key_dim] }
+        Self { cells: Cells::default(), open: vec![0.0; c.key_dim] }
+    }
+
+    /// Everything but the cells.
+    pub fn without_cells(&self) -> Self {
+        Self { cells: Cells::default(), open: self.open.clone() }
+    }
+
+    pub fn bytes(&self) -> usize {
+        size_of::<f32>() * (self.cells.keys.len() + self.cells.values.len() + self.cells.blocks.len() + self.open.len())
+    }
+}
+
+impl Cells {
+    /// Those of the first `tokens`.
+    pub fn first(&self, c: &Config, tokens: usize) -> Self {
+        let [keys, values, blocks] = Self::lengths(c, tokens);
+        Self {
+            keys: self.keys[..keys].to_vec(),
+            values: self.values[..values].to_vec(),
+            blocks: self.blocks[..blocks].to_vec(),
+        }
+    }
+
+    pub fn truncate(&mut self, c: &Config, tokens: usize) {
+        let [keys, values, blocks] = Self::lengths(c, tokens);
+        self.keys.truncate(keys);
+        self.values.truncate(values);
+        self.blocks.truncate(blocks);
+    }
+
+    fn lengths(c: &Config, tokens: usize) -> [usize; 3] {
+        let cell = c.attention.kv_heads * c.attention.head_dim;
+        [tokens * cell, tokens * cell, tokens / c.indexer.block * c.indexer.key_dim]
     }
 }
 
@@ -49,8 +88,8 @@ pub fn forward(w: &AttentionWeights, c: &Config, state: &mut AttentionState, fir
             rope.rotate(k, first + t);
         }
     }
-    state.keys.extend(keys);
-    state.values.extend(w.value.mul(x));
+    state.cells.keys.extend(keys);
+    state.cells.values.extend(w.value.mul(x));
 
     for (t, key) in w.index_key.mul(x).chunks_exact(index_dim).enumerate() {
         state.open.iter_mut().zip(key).for_each(|(sum, k)| *sum += k);
@@ -61,7 +100,7 @@ pub fn forward(w: &AttentionWeights, c: &Config, state: &mut AttentionState, fir
             rms_norm(&mut key, &w.index_key_norm, eps);
             // A block stands where its first token does.
             rope.rotate(&mut key, position + 1 - index.block);
-            state.blocks.extend(key);
+            state.cells.blocks.extend(key);
         }
     }
 
@@ -75,7 +114,7 @@ pub fn forward(w: &AttentionWeights, c: &Config, state: &mut AttentionState, fir
             rms_norm(q, &w.index_query_norm, eps);
             rope.rotate(q, position);
         }
-        let cells = select(index, &queries, &state.blocks, position);
+        let cells = select(index, &queries, &state.cells.blocks, position);
 
         let query_gate = &query_gate[t * a.heads * 2 * dim..];
         for (h, (y, query_gate)) in out.chunks_exact_mut(dim).zip(query_gate.chunks_exact(2 * dim)).enumerate() {
@@ -86,10 +125,11 @@ pub fn forward(w: &AttentionWeights, c: &Config, state: &mut AttentionState, fir
             let kv_head = h * a.kv_heads / a.heads;
             let at = |cell: usize| (cell * a.kv_heads + kv_head) * dim;
             let scale = 1.0 / (dim as f32).sqrt();
-            let mut weights: Vec<f32> = cells.iter().map(|&i| dot(&q, &state.keys[at(i)..][..dim]) * scale).collect();
+            let mut weights: Vec<f32> =
+                cells.iter().map(|&i| dot(&q, &state.cells.keys[at(i)..][..dim]) * scale).collect();
             softmax(&mut weights);
             for (&cell, p) in cells.iter().zip(weights) {
-                y.iter_mut().zip(&state.values[at(cell)..][..dim]).for_each(|(y, v)| *y += p * v);
+                y.iter_mut().zip(&state.cells.values[at(cell)..][..dim]).for_each(|(y, v)| *y += p * v);
             }
             y.iter_mut().zip(gate).for_each(|(y, g)| *y *= sigmoid(*g));
         }

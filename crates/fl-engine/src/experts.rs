@@ -50,6 +50,11 @@ pub fn forward(w: &ExpertWeights, c: &Experts, x: &[f32]) -> Vec<f32> {
         let sum: f32 = order.iter().map(|&e| probabilities[e]).sum();
         order.iter().for_each(|&e| users[e].push((t, probabilities[e] / sum)));
     }
+    let used = |e: &usize| !users[*e].is_empty();
+    for e in (0..c.count).filter(used) {
+        let FeedForward { gate, up, down } = w.experts.expert(e, c.count);
+        [gate, up, down].iter().for_each(Matrix::prefetch);
+    }
     let outputs: Vec<Vec<f32>> = users
         .par_iter()
         .enumerate()

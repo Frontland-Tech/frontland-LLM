@@ -32,7 +32,8 @@ SOFTWARE.
 
 `crates/fl-tensor/src/decode.rs` segue as funções `dequantize_row_*` do [ggml](https://github.com/ggml-org/llama.cpp)
 (revisão `4a14631`). Os nomes e formatos dos tensores do `qwen4exp` são os do conversor do llama.cpp, e
-`crates/fl-engine/tests/data/qwen4-ud-iq4_xs.txt` contém logits calculados com ele.
+`crates/fl-engine/tests/data/qwen4-ud-iq4_xs.txt` contém logits calculados com ele. `tools/llama-exact/exact.patch`
+altera o código dele.
 
 MIT License
 

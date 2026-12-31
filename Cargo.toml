@@ -15,11 +15,22 @@ fl-tokenizer = { path = "crates/fl-tokenizer" }
 fl-cpu = { path = "crates/fl-cpu" }
 fl-tensor = { path = "crates/fl-tensor" }
 fl-engine = { path = "crates/fl-engine" }
+fl-chat = { path = "crates/fl-chat" }
+fl-server = { path = "crates/fl-server" }
 aho-corasick = "1"
-clap = { version = "4", features = ["derive"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+clap = { version = "4", features = ["derive", "env"] }
+futures-util = { version = "0.3", default-features = false }
+http-body-util = "0.1"
+libc = "0.2"
 memmap2 = "0.9"
 rayon = "1"
 regex = "1"
+serde = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time"] }
+tokio-stream = "0.1"
+tower = { version = "0.5", features = ["util"] }
 unicode-normalization = "0.1"
 
 [workspace.lints.rust]

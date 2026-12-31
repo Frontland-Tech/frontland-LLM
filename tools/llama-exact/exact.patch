@@ -1,0 +1,65 @@
+diff --git a/ggml/src/ggml-cpu/ggml-cpu.c b/ggml/src/ggml-cpu/ggml-cpu.c
+index b9f67ba..5b59035 100644
+--- a/ggml/src/ggml-cpu/ggml-cpu.c
++++ b/ggml/src/ggml-cpu/ggml-cpu.c
+@@ -215,6 +215,27 @@ typedef pthread_t ggml_thread_t;
+ #include <TargetConditionals.h>
+ #endif
+ 
++// Multiplies decoded weights by f32 values, instead of quantizing the values too.
++#define EXACT_DOT(T) \
++    static void exact_dot_##T(int n, float * r, size_t bs, const void * x, size_t bx, const void * y, size_t by, int nrc) { \
++        static __thread float w[65536]; \
++        GGML_ASSERT(n <= 65536 && nrc == 1); \
++        ggml_get_type_traits(GGML_TYPE_##T)->to_float(x, w, n); \
++        double sum = 0; \
++        for (int i = 0; i < n; i++) sum += (double) w[i] * ((const float *) y)[i]; \
++        *r = (float) sum; \
++        (void) bs; (void) bx; (void) by; \
++    }
++#define EXACT(T, quantize) \
++    [GGML_TYPE_##T] = { .from_float = (ggml_from_float_t) quantize, .vec_dot = exact_dot_##T, .vec_dot_type = GGML_TYPE_F32, .nrows = 1 },
++EXACT_DOT(Q8_0)
++EXACT_DOT(Q4_K)
++EXACT_DOT(Q5_K)
++EXACT_DOT(Q6_K)
++EXACT_DOT(IQ4_NL)
++EXACT_DOT(IQ4_XS)
++EXACT_DOT(BF16)
++
+ static const struct ggml_type_traits_cpu type_traits_cpu[GGML_TYPE_COUNT] = {
+     [GGML_TYPE_F32] = {
+         .from_float               = (ggml_from_float_t) ggml_cpu_fp32_to_fp32,
+@@ -428,6 +449,14 @@ static const struct ggml_type_traits_cpu type_traits_cpu[GGML_TYPE_COUNT] = {
+     [GGML_TYPE_I32] = {
+         .from_float               = (ggml_from_float_t) ggml_cpu_fp32_to_i32,
+     },
++    // These replace the entries above.
++    EXACT(Q8_0, quantize_row_q8_0)
++    EXACT(Q4_K, quantize_row_q4_K)
++    EXACT(Q5_K, quantize_row_q5_K)
++    EXACT(Q6_K, quantize_row_q6_K)
++    EXACT(IQ4_NL, quantize_row_iq4_nl)
++    EXACT(IQ4_XS, quantize_row_iq4_xs)
++    EXACT(BF16, ggml_cpu_fp32_to_bf16)
+ };
+ 
+ const struct ggml_type_traits_cpu * ggml_get_type_traits_cpu(enum ggml_type type) {
+@@ -1373,7 +1402,7 @@ void ggml_compute_forward_mul_mat(
+     }
+ 
+     // If tiled is supported, it will execute the full op here and we return
+-    if (ggml_compute_forward_mul_mat_tiled(params, dst)) {
++    if (false && ggml_compute_forward_mul_mat_tiled(params, dst)) {
+         ggml_compute_forward_mul_mat_scale(params, dst);
+         return;
+     }
+@@ -1871,7 +1900,7 @@ static void ggml_compute_forward_mul_mat_id(
+         }
+ 
+         // tiled takes over if profitable for this expert (see tiled.h)
+-        if (ggml_compute_forward_mul_mat_id_tiled(params, dst, cur_a, cne1, (const int32_t *) &MMID_MATRIX_ROW(cur_a, 0), tiled_scratch)) {
++        if (false && ggml_compute_forward_mul_mat_id_tiled(params, dst, cur_a, cne1, (const int32_t *) &MMID_MATRIX_ROW(cur_a, 0), tiled_scratch)) {
+             continue;
+         }
+ 

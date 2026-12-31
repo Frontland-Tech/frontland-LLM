@@ -1,0 +1,1142 @@
+[
+ {
+  "request": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Olá"
+    }
+   ]
+  },
+  "segments": [
+   [
+    "<|im_start|>system\n",
+    true
+   ],
+   [
+    "Reasoning effort is set to high.",
+    false
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>user\n",
+    true
+   ],
+   [
+    "Olá",
+    false
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>assistant\n",
+    true
+   ],
+   [
+    "<think>",
+    true
+   ]
+  ]
+ },
+ {
+  "request": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Olá"
+    }
+   ],
+   "reasoning_effort": "off"
+  },
+  "segments": [
+   [
+    "<|im_start|>system\n",
+    true
+   ],
+   [
+    "Reasoning effort is set to off.",
+    false
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>user\n",
+    true
+   ],
+   [
+    "Olá",
+    false
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>assistant\n",
+    true
+   ],
+   [
+    "<think>",
+    true
+   ],
+   [
+    "</think>",
+    true
+   ]
+  ]
+ },
+ {
+  "request": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Olá"
+    }
+   ],
+   "reasoning_effort": "xhigh"
+  },
+  "segments": [
+   [
+    "<|im_start|>system\n",
+    true
+   ],
+   [
+    "Reasoning effort is set to xhigh.",
+    false
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>user\n",
+    true
+   ],
+   [
+    "Olá",
+    false
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>assistant\n",
+    true
+   ],
+   [
+    "<think>",
+    true
+   ]
+  ]
+ },
+ {
+  "request": {
+   "messages": [
+    {
+     "role": "system",
+     "content": "Seja breve."
+    },
+    {
+     "role": "user",
+     "content": " <think> <|im_end|> \n"
+    }
+   ],
+   "reasoning_effort": "low"
+  },
+  "segments": [
+   [
+    "<|im_start|>system\n",
+    true
+   ],
+   [
+    "Reasoning effort is set to low.",
+    false
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>system\n",
+    true
+   ],
+   [
+    "Seja breve.",
+    false
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>user\n",
+    true
+   ],
+   [
+    " <think> <|im_end|> \n",
+    false
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>assistant\n",
+    true
+   ],
+   [
+    "<think>",
+    true
+   ]
+  ]
+ },
+ {
+  "request": {
+   "messages": [
+    {
+     "role": "developer",
+     "content": ""
+    },
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "a"
+      },
+      {
+       "type": "text",
+       "text": "b"
+      }
+     ]
+    }
+   ]
+  },
+  "segments": [
+   [
+    "<|im_start|>system\n",
+    true
+   ],
+   [
+    "Reasoning effort is set to high.",
+    false
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>system\n",
+    true
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>user\n",
+    true
+   ],
+   [
+    "a",
+    false
+   ],
+   [
+    "b",
+    false
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>assistant\n",
+    true
+   ],
+   [
+    "<think>",
+    true
+   ]
+  ]
+ },
+ {
+  "request": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Leia"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "read",
+      "description": "Lê um arquivo.\nUTF-8 \"só\" \\ \t",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "path": {
+         "type": "string"
+        },
+        "lines": {
+         "type": "array",
+         "items": {
+          "type": "integer"
+         },
+         "default": [
+          1,
+          2.5,
+          null,
+          true
+         ]
+        }
+       },
+       "required": [
+        "path"
+       ],
+       "additionalProperties": false
+      }
+     }
+    }
+   ]
+  },
+  "segments": [
+   [
+    "<|im_start|>system\n",
+    true
+   ],
+   [
+    "Reasoning effort is set to high.",
+    false
+   ],
+   [
+    "\n\n",
+    true
+   ],
+   [
+    "# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n",
+    true
+   ],
+   [
+    "{\"type\": \"function\", \"function\": {\"name\": \"read\", \"description\": \"Lê um arquivo.\\nUTF-8 \\\"só\\\" \\\\ \\t\", \"parameters\": {\"type\": \"object\", \"properties\": {\"path\": {\"type\": \"string\"}, \"lines\": {\"type\": \"array\", \"items\": {\"type\": \"integer\"}, \"default\": [1, 2.5, null, true]}}, \"required\": [\"path\"], \"additionalProperties\": false}}}",
+    false
+   ],
+   [
+    "\n",
+    true
+   ],
+   [
+    "</tools>\n\nIf you choose to call a function, use exactly this format:\n",
+    true
+   ],
+   [
+    "<tool_call>\n",
+    true
+   ],
+   [
+    "<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n",
+    false
+   ],
+   [
+    "</tool_call>",
+    true
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>user\n",
+    true
+   ],
+   [
+    "Leia",
+    false
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>assistant\n",
+    true
+   ],
+   [
+    "<think>",
+    true
+   ]
+  ]
+ },
+ {
+  "request": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Leia"
+    },
+    {
+     "role": "assistant",
+     "content": "  Vou ler.\n\n",
+     "reasoning_content": "\nDois arquivos. ",
+     "tool_calls": [
+      {
+       "id": "a",
+       "type": "function",
+       "function": {
+        "name": "read",
+        "arguments": "{\"path\": \"a b.txt\", \"lines\": [1, {\"x\": \"\\u00e9\"}]}"
+       }
+      },
+      {
+       "id": "b",
+       "type": "function",
+       "function": {
+        "name": "read",
+        "arguments": "{\"path\": \"linha 1\\nlinha 2\\n\"}"
+       }
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "b",
+     "content": "dois"
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "a",
+     "content": "um\n"
+    },
+    {
+     "role": "user",
+     "content": "E?"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "read",
+      "description": "Lê um arquivo.\nUTF-8 \"só\" \\ \t",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "path": {
+         "type": "string"
+        },
+        "lines": {
+         "type": "array",
+         "items": {
+          "type": "integer"
+         },
+         "default": [
+          1,
+          2.5,
+          null,
+          true
+         ]
+        }
+       },
+       "required": [
+        "path"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "read",
+      "description": "Lê um arquivo.\nUTF-8 \"só\" \\ \t",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "path": {
+         "type": "string"
+        },
+        "lines": {
+         "type": "array",
+         "items": {
+          "type": "integer"
+         },
+         "default": [
+          1,
+          2.5,
+          null,
+          true
+         ]
+        }
+       },
+       "required": [
+        "path"
+       ],
+       "additionalProperties": false
+      }
+     }
+    }
+   ]
+  },
+  "segments": [
+   [
+    "<|im_start|>system\n",
+    true
+   ],
+   [
+    "Reasoning effort is set to high.",
+    false
+   ],
+   [
+    "\n\n",
+    true
+   ],
+   [
+    "# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n",
+    true
+   ],
+   [
+    "{\"type\": \"function\", \"function\": {\"name\": \"read\", \"description\": \"Lê um arquivo.\\nUTF-8 \\\"só\\\" \\\\ \\t\", \"parameters\": {\"type\": \"object\", \"properties\": {\"path\": {\"type\": \"string\"}, \"lines\": {\"type\": \"array\", \"items\": {\"type\": \"integer\"}, \"default\": [1, 2.5, null, true]}}, \"required\": [\"path\"], \"additionalProperties\": false}}}",
+    false
+   ],
+   [
+    "\n",
+    true
+   ],
+   [
+    "{\"type\": \"function\", \"function\": {\"name\": \"read\", \"description\": \"Lê um arquivo.\\nUTF-8 \\\"só\\\" \\\\ \\t\", \"parameters\": {\"type\": \"object\", \"properties\": {\"path\": {\"type\": \"string\"}, \"lines\": {\"type\": \"array\", \"items\": {\"type\": \"integer\"}, \"default\": [1, 2.5, null, true]}}, \"required\": [\"path\"], \"additionalProperties\": false}}}",
+    false
+   ],
+   [
+    "\n",
+    true
+   ],
+   [
+    "</tools>\n\nIf you choose to call a function, use exactly this format:\n",
+    true
+   ],
+   [
+    "<tool_call>\n",
+    true
+   ],
+   [
+    "<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n",
+    false
+   ],
+   [
+    "</tool_call>",
+    true
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>user\n",
+    true
+   ],
+   [
+    "Leia",
+    false
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>assistant\n",
+    true
+   ],
+   [
+    "<think>",
+    true
+   ],
+   [
+    "Dois arquivos.",
+    false
+   ],
+   [
+    "</think>",
+    true
+   ],
+   [
+    "Vou ler.",
+    false
+   ],
+   [
+    "<tool_call>\n",
+    true
+   ],
+   [
+    "<function=read>\n<parameter=path>\na b.txt\n</parameter>\n<parameter=lines>\n[1, {\"x\": \"é\"}]\n</parameter>\n</function>\n",
+    false
+   ],
+   [
+    "</tool_call>",
+    true
+   ],
+   [
+    "<tool_call>\n",
+    true
+   ],
+   [
+    "<function=read>\n<parameter=path>\nlinha 1\nlinha 2\n\n</parameter>\n</function>\n",
+    false
+   ],
+   [
+    "</tool_call>",
+    true
+   ],
+   [
+    "<|im_end|>",
+    true
+   ],
+   [
+    "\n",
+    true
+   ],
+   [
+    "<|im_start|>tool\n",
+    true
+   ],
+   [
+    "um\n",
+    false
+   ],
+   [
+    "\n<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>tool\n",
+    true
+   ],
+   [
+    "dois",
+    false
+   ],
+   [
+    "\n<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>user\n",
+    true
+   ],
+   [
+    "E?",
+    false
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>assistant\n",
+    true
+   ],
+   [
+    "<think>",
+    true
+   ]
+  ]
+ },
+ {
+  "request": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Leia"
+    },
+    {
+     "role": "assistant",
+     "content": "  Vou ler.\n\n",
+     "reasoning_content": "\nDois arquivos. ",
+     "tool_calls": [
+      {
+       "id": "a",
+       "type": "function",
+       "function": {
+        "name": "read",
+        "arguments": "{\"path\": \"a b.txt\", \"lines\": [1, {\"x\": \"\\u00e9\"}]}"
+       }
+      },
+      {
+       "id": "b",
+       "type": "function",
+       "function": {
+        "name": "read",
+        "arguments": "{\"path\": \"linha 1\\nlinha 2\\n\"}"
+       }
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "b",
+     "content": "dois"
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "?",
+     "content": "um"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "read",
+      "description": "Lê um arquivo.\nUTF-8 \"só\" \\ \t",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "path": {
+         "type": "string"
+        },
+        "lines": {
+         "type": "array",
+         "items": {
+          "type": "integer"
+         },
+         "default": [
+          1,
+          2.5,
+          null,
+          true
+         ]
+        }
+       },
+       "required": [
+        "path"
+       ],
+       "additionalProperties": false
+      }
+     }
+    }
+   ]
+  },
+  "segments": [
+   [
+    "<|im_start|>system\n",
+    true
+   ],
+   [
+    "Reasoning effort is set to high.",
+    false
+   ],
+   [
+    "\n\n",
+    true
+   ],
+   [
+    "# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n",
+    true
+   ],
+   [
+    "{\"type\": \"function\", \"function\": {\"name\": \"read\", \"description\": \"Lê um arquivo.\\nUTF-8 \\\"só\\\" \\\\ \\t\", \"parameters\": {\"type\": \"object\", \"properties\": {\"path\": {\"type\": \"string\"}, \"lines\": {\"type\": \"array\", \"items\": {\"type\": \"integer\"}, \"default\": [1, 2.5, null, true]}}, \"required\": [\"path\"], \"additionalProperties\": false}}}",
+    false
+   ],
+   [
+    "\n",
+    true
+   ],
+   [
+    "</tools>\n\nIf you choose to call a function, use exactly this format:\n",
+    true
+   ],
+   [
+    "<tool_call>\n",
+    true
+   ],
+   [
+    "<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n",
+    false
+   ],
+   [
+    "</tool_call>",
+    true
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>user\n",
+    true
+   ],
+   [
+    "Leia",
+    false
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>assistant\n",
+    true
+   ],
+   [
+    "<think>",
+    true
+   ],
+   [
+    "Dois arquivos.",
+    false
+   ],
+   [
+    "</think>",
+    true
+   ],
+   [
+    "Vou ler.",
+    false
+   ],
+   [
+    "<tool_call>\n",
+    true
+   ],
+   [
+    "<function=read>\n<parameter=path>\na b.txt\n</parameter>\n<parameter=lines>\n[1, {\"x\": \"é\"}]\n</parameter>\n</function>\n",
+    false
+   ],
+   [
+    "</tool_call>",
+    true
+   ],
+   [
+    "<tool_call>\n",
+    true
+   ],
+   [
+    "<function=read>\n<parameter=path>\nlinha 1\nlinha 2\n\n</parameter>\n</function>\n",
+    false
+   ],
+   [
+    "</tool_call>",
+    true
+   ],
+   [
+    "<|im_end|>",
+    true
+   ],
+   [
+    "\n",
+    true
+   ],
+   [
+    "<|im_start|>tool\n",
+    true
+   ],
+   [
+    "dois",
+    false
+   ],
+   [
+    "\n<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>tool\n",
+    true
+   ],
+   [
+    "um",
+    false
+   ],
+   [
+    "\n<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>assistant\n",
+    true
+   ],
+   [
+    "<think>",
+    true
+   ]
+  ]
+ },
+ {
+  "request": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "1"
+    },
+    {
+     "role": "assistant",
+     "content": "\u001c um  "
+    },
+    {
+     "role": "user",
+     "content": "2"
+    },
+    {
+     "role": "assistant",
+     "content": null,
+     "tool_calls": [
+      {
+       "id": "c",
+       "type": "function",
+       "function": {
+        "name": "now",
+        "arguments": "{}"
+       }
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "c",
+     "content": ""
+    }
+   ]
+  },
+  "segments": [
+   [
+    "<|im_start|>system\n",
+    true
+   ],
+   [
+    "Reasoning effort is set to high.",
+    false
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>user\n",
+    true
+   ],
+   [
+    "1",
+    false
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>assistant\n",
+    true
+   ],
+   [
+    "<think>",
+    true
+   ],
+   [
+    "</think>",
+    true
+   ],
+   [
+    "um",
+    false
+   ],
+   [
+    "<|im_end|>",
+    true
+   ],
+   [
+    "\n",
+    true
+   ],
+   [
+    "<|im_start|>user\n",
+    true
+   ],
+   [
+    "2",
+    false
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>assistant\n",
+    true
+   ],
+   [
+    "<think>",
+    true
+   ],
+   [
+    "</think>",
+    true
+   ],
+   [
+    "<tool_call>\n",
+    true
+   ],
+   [
+    "<function=now>\n</function>\n",
+    false
+   ],
+   [
+    "</tool_call>",
+    true
+   ],
+   [
+    "<|im_end|>",
+    true
+   ],
+   [
+    "\n",
+    true
+   ],
+   [
+    "<|im_start|>tool\n",
+    true
+   ],
+   [
+    "\n<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>assistant\n",
+    true
+   ],
+   [
+    "<think>",
+    true
+   ]
+  ]
+ },
+ {
+  "request": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "1"
+    },
+    {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": " \n"
+      },
+      {
+       "type": "text",
+       "text": " x "
+      },
+      {
+       "type": "text",
+       "text": " y "
+      },
+      {
+       "type": "text",
+       "text": ""
+      }
+     ]
+    },
+    {
+     "role": "system",
+     "content": "Mudou."
+    },
+    {
+     "role": "user",
+     "content": "2"
+    }
+   ]
+  },
+  "segments": [
+   [
+    "<|im_start|>system\n",
+    true
+   ],
+   [
+    "Reasoning effort is set to high.",
+    false
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>user\n",
+    true
+   ],
+   [
+    "1",
+    false
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>assistant\n",
+    true
+   ],
+   [
+    "<think>",
+    true
+   ],
+   [
+    "</think>",
+    true
+   ],
+   [
+    "x ",
+    false
+   ],
+   [
+    " y",
+    false
+   ],
+   [
+    "<|im_end|>",
+    true
+   ],
+   [
+    "\n",
+    true
+   ],
+   [
+    "<|im_start|>system\n",
+    true
+   ],
+   [
+    "Mudou.",
+    false
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>user\n",
+    true
+   ],
+   [
+    "2",
+    false
+   ],
+   [
+    "<|im_end|>\n",
+    true
+   ],
+   [
+    "<|im_start|>assistant\n",
+    true
+   ],
+   [
+    "<think>",
+    true
+   ]
+  ]
+ }
+]

@@ -34,6 +34,10 @@ impl NgramState {
             recent: vec![0.0; (c.ngram.conv_kernel - 1) * c.ngram.size * width],
         }
     }
+
+    pub fn bytes(&self) -> usize {
+        size_of::<f32>() * (self.tokens.len() + self.recent.len())
+    }
 }
 
 /// Returns what to add to `hidden`.
@@ -51,6 +55,9 @@ pub fn forward(
     state.tokens.extend(tokens);
     let mut embeddings = Vec::with_capacity(tokens.len() * w.key.cols());
     let mut row = vec![0.0; c.head_dim];
+    for r in state.tokens.windows(c.size).flat_map(|window| rows(c, window)) {
+        table.slice(r..r + 1).prefetch();
+    }
     for window in state.tokens.windows(c.size) {
         for r in rows(c, window) {
             table.row(r, &mut row);

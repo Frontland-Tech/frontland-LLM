@@ -59,6 +59,20 @@ impl<'a> Matrix<'a> {
         decode(self.dtype, self.slice(r..r + 1).data, out);
     }
 
+    /// Has the system read what is not in memory yet, without waiting for it. Without this a mapped file is read
+    /// one piece after another, as each is touched, which is far slower than the disk.
+    pub fn prefetch(&self) {
+        #[cfg(target_os = "linux")]
+        {
+            /// The smallest page there is; for larger ones the call fails, and nothing is lost.
+            const PAGE: usize = 4096;
+            let start = self.data.as_ptr() as usize / PAGE * PAGE;
+            let len = self.data.as_ptr() as usize + self.data.len() - start;
+            // SAFETY: MADV_WILLNEED only starts reads. It changes no memory, whatever the range holds.
+            unsafe { libc::madvise(start as *mut libc::c_void, len, libc::MADV_WILLNEED) };
+        }
+    }
+
     /// All of it, row after row.
     pub fn to_vec(&self) -> Vec<f32> {
         let mut out = vec![0.0; self.rows * self.cols];

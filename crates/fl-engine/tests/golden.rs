@@ -62,6 +62,29 @@ fn a_clone_continues_by_itself() {
 }
 
 #[test]
+fn goes_back_to_a_checkpoint() {
+    let g = golden();
+    let engine = Engine::new(&g.model).unwrap();
+    // Inside a block of the indexer and at the end of one.
+    for at in [1, 34, 40] {
+        let mut state = engine.start();
+        engine.forward(&mut state, &g.tokens[..at], Logits::Last).unwrap();
+        let checkpoint = state.checkpoint();
+        assert!(checkpoint.len() == at && checkpoint.bytes() < state.bytes());
+        let end = engine.forward(&mut state, &g.tokens[at..], Logits::Last).unwrap();
+
+        let mut branch = engine.branch(&state, &checkpoint);
+        engine.forward(&mut branch, &[1, 2, 3], Logits::Last).unwrap();
+        engine.rewind(&mut branch, &checkpoint);
+        assert_eq!(engine.forward(&mut branch, &g.tokens[at..], Logits::Last).unwrap(), end);
+
+        engine.rewind(&mut state, &checkpoint);
+        assert_eq!(engine.forward(&mut state, &g.tokens[at..], Logits::Last).unwrap(), end);
+        assert_eq!(state.bytes(), branch.bytes());
+    }
+}
+
+#[test]
 fn refuses_what_does_not_fit() {
     let g = golden();
     let engine = Engine::new(&g.model).unwrap();
