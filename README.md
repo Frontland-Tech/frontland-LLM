@@ -5,8 +5,8 @@ Xeon X5670 (SSE4.2, sem AVX) com uma Quadro P6000 (Pascal, `sm_61`), e os modelo
 Qwen3.8-Flash-Next.
 
 **Estado:** roda os dois modelos inteiros no processador, de forma exata e lenta: é a referência para os kernels de
-GPU, que ainda não existem. O servidor com as APIs da OpenAI e da Anthropic já funciona sobre ele. Dos arquivos
-publicados do Flash-Next, só o formato NVFP4 não é lido.
+GPU, que ainda não existem. O servidor com as APIs da OpenAI e da Anthropic já funciona sobre ele. O
+formato NVFP4 do Flash-Next não é lido.
 O caminho até lá está em [docs/PLANO.md](docs/PLANO.md).
 
 ## Compilar

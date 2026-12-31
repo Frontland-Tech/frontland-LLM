@@ -82,8 +82,8 @@ Conferido:
 
 O Flash-Next usa a mesma conta que o Qwen4, com outras dimensões. Faltavam os formatos de peso e o de conversa.
 
-- **Formatos.** Os 13 tipos que faltavam (de `IQ1_S` a `Q5_1`) decodificam como no ggml. Com eles abrem todas as versões
-  publicadas pela ISTA DASLab, pela Unsloth e pela ggml-org que foram olhadas, menos a NVFP4.
+- **Formatos.** Os 13 tipos que faltavam (de `IQ1_S` a `Q5_1`) decodificam como no ggml. Eles cobrem os
+  tipos vistos nas versões da ISTA DASLab, da Unsloth e da ggml-org, menos a NVFP4. Só a IQ2_XS da ISTA foi executada.
 - **Modelo real.** Com o IQ2_XS da ISTA DASLab, 112 de 112 escolhas são iguais às do llama.cpp exato. Num texto de 27
   tokens nenhum logit difere mais que 0,00002. Num de 85 a diferença chega a 0,34 a partir do token 33: ali dois
   experts da camada 20 disputam a última vaga com probabilidades a 7 partes em 10 milhões uma da outra, e cada engine
