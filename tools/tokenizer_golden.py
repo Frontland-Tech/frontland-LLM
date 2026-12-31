@@ -6,14 +6,17 @@
 
 A small byte-level BPE vocabulary is trained with Qwen's splitting rule, so no model download is needed.
 The committed file is made with the defaults. OUT is a GGUF without tensors: the vocabulary under the usual
-keys, then `test.texts`, `test.lengths` and `test.ids` (all texts' ids, one after another).
+keys, then `test.texts` and, for each PRE (`qwen4`, and `qwen35`, which normalizes to NFC) and each of
+`parsed` (markers become their tokens) and `plain` (they are text), `test.PRE.*.lengths` and
+`test.PRE.*.ids` (all texts' ids, one after another).
 """
 import argparse
+import json
 import pathlib
 import random
 import struct
 
-from tokenizers import AddedToken, Regex, Tokenizer, models, pre_tokenizers, trainers
+from tokenizers import AddedToken, Regex, Tokenizer, models, normalizers, pre_tokenizers, trainers
 
 RULE = (r"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*"
         r"|\s*[\r\n]+|\s+(?!\S)|\s+")
@@ -72,27 +75,36 @@ def main():
     tok.train_from_iterator(corpus, trainers.BpeTrainer(
         vocab_size=a.vocab, initial_alphabet=pre_tokenizers.ByteLevel.alphabet(), show_progress=False))
     base = tok.get_vocab_size()
-    tok.add_special_tokens([AddedToken(t, special=True, normalized=False) for t in CONTROL])
-    tok.add_tokens([AddedToken(t, special=False, normalized=False) for t in USER_DEFINED])
 
     rng = random.Random(a.seed)
     texts = CURATED + corpus
     texts += ["".join(rng.choices(PIECES, k=rng.randint(1, 30))) for _ in range(a.cases)]
-    ids = [e.ids for e in tok.encode_batch(texts, add_special_tokens=False)]
+    tests = {}
+
+    def encode(name):
+        for pre, normalizer in (("qwen4", normalizers.Sequence([])), ("qwen35", normalizers.NFC())):
+            tok.normalizer = normalizer
+            ids = [e.ids for e in tok.encode_batch(texts, add_special_tokens=False)]
+            tests[f"test.{pre}.{name}.lengths"] = [len(i) for i in ids]
+            tests[f"test.{pre}.{name}.ids"] = [i for seq in ids for i in seq]
+
+    encode("plain")     # no markers added yet
+    tok.add_special_tokens([AddedToken(t, special=True, normalized=False) for t in CONTROL])
+    tok.add_tokens([AddedToken(t, special=False, normalized=False) for t in USER_DEFINED])
+
+    encode("parsed")
     n = tok.get_vocab_size()
-    import json
     write_gguf(a.out, {
         "tokenizer.ggml.model": "gpt2",
-        "tokenizer.ggml.pre": "qwen35",
+        "tokenizer.ggml.pre": "qwen4",
         "tokenizer.ggml.tokens": [tok.id_to_token(i) for i in range(n)],
         "tokenizer.ggml.token_type": [1] * base + [3] * len(CONTROL) + [4] * len(USER_DEFINED),
         "tokenizer.ggml.merges": [" ".join(m) if not isinstance(m, str) else m
                                   for m in json.loads(tok.to_str())["model"]["merges"]],
         "test.texts": texts,
-        "test.lengths": [len(i) for i in ids],
-        "test.ids": [i for seq in ids for i in seq],
+        **tests,
     })
-    print(f"{len(texts)} texts, {sum(map(len, ids))} ids, vocabulary {n}")
+    print(f"{len(texts)} texts, {sum(len(v) for k, v in tests.items() if k.endswith("ids"))} ids, vocabulary {n}")
 
 
 if __name__ == "__main__":

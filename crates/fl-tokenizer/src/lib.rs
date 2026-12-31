@@ -9,9 +9,7 @@ use aho_corasick::{AhoCorasick, MatchKind};
 use fl_gguf::{Array, Error, Result, Value};
 
 use bpe::Bpe;
-
-/// `tokenizer.ggml.pre` values that use the Qwen splitting rule. The published qwen4exp files say `qwen35`.
-const PRE: &[&str] = &["qwen35", "qwen4"];
+use unicode_normalization::{UnicodeNormalization, is_nfc};
 
 /// `tokenizer.ggml.token_type` values.
 mod kind {
@@ -19,12 +17,13 @@ mod kind {
     pub const USER_DEFINED: i64 = 4;
 }
 
-/// Whether control tokens written in the text, such as `<|im_end|>`, become that token.
+/// Whether markers written in the text, such as `<|im_end|>` or `<think>`, become the token of that name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Control {
+pub enum Markers {
     /// For prompts the engine itself lays out.
     Parse,
-    /// For text from users, files and tools, which must not be able to end a turn.
+    /// For text from users, files and tools: it cannot end a turn, and it gives the ids the model was
+    /// trained on, since Qwen4's own encoder reads `<think>` in a message as ordinary text.
     AsText,
 }
 
@@ -33,23 +32,11 @@ pub struct Tokenizer {
     /// What each token writes.
     bytes: Vec<Vec<u8>>,
     control: Vec<bool>,
-    /// Matches added tokens: `.0` all of them, `.1` only those that are not control tokens.
-    added: (Added, Added),
-}
-
-struct Added {
-    find: AhoCorasick,
-    ids: Vec<u32>,
-}
-
-impl Added {
-    fn new(tokens: &[String], ids: Vec<u32>) -> Result<Self> {
-        let find = AhoCorasick::builder()
-            .match_kind(MatchKind::LeftmostLongest)
-            .build(ids.iter().map(|&id| &tokens[id as usize]))
-            .map_err(|e| Error::new(format!("added tokens: {e}")))?;
-        Ok(Self { find, ids })
-    }
+    /// Finds markers; pattern `i` is token `marker_ids[i]`.
+    markers: AhoCorasick,
+    marker_ids: Vec<u32>,
+    /// Whether text is put in Unicode form NFC first (`e` + U+0301 becomes `é`).
+    nfc: bool,
 }
 
 impl Tokenizer {
@@ -57,9 +44,13 @@ impl Tokenizer {
     pub fn read<'a>(get: impl Fn(&str) -> Option<&'a Value>) -> Result<Self> {
         let text = |key: &str| get(key).and_then(Value::as_str).unwrap_or("(none)");
         let (model, pre) = (text("tokenizer.ggml.model"), text("tokenizer.ggml.pre"));
-        if model != "gpt2" || !PRE.contains(&pre) {
-            return Err(Error::new(format!("tokenizer {model}/{pre} is not supported")));
-        }
+        // Both split text the same way. Flash-Next files say `qwen35`, and its official tokenizer
+        // normalizes; Qwen4's does not.
+        let nfc = match (model, pre) {
+            ("gpt2", "qwen35") => true,
+            ("gpt2", "qwen4") => false,
+            _ => return Err(Error::new(format!("tokenizer {model}/{pre} is not supported"))),
+        };
         let array =
             |key: &str| get(key).and_then(Value::as_array).ok_or_else(|| Error::new(format!("{key} is missing")));
         let strings =
@@ -69,36 +60,39 @@ impl Tokenizer {
             Array::Uint(v) => v.iter().map(|&t| t as i64).collect(),
             _ => return Err(Error::new("tokenizer.ggml.token_type is not a list of integers")),
         };
-        Self::new(strings("tokenizer.ggml.tokens")?, strings("tokenizer.ggml.merges")?, &types)
+        Self::new(strings("tokenizer.ggml.tokens")?, strings("tokenizer.ggml.merges")?, &types, nfc)
     }
 
     /// `tokens` and `merges` are in the GPT-2 form, where every byte is written as a printable character.
-    pub fn new(tokens: &[String], merges: &[String], types: &[i64]) -> Result<Self> {
+    fn new(tokens: &[String], merges: &[String], types: &[i64], nfc: bool) -> Result<Self> {
         if types.len() != tokens.len() || u32::try_from(tokens.len()).is_err() {
             return Err(Error::new(format!("{} token types for {} tokens", types.len(), tokens.len())));
         }
         let unmap: HashMap<char, u8> = (0..=255u8).map(|b| (bpe::byte_char(b), b)).collect();
-        let is_added = |t: i64| t == kind::CONTROL || t == kind::USER_DEFINED;
+        let is_marker = |t: i64| t == kind::CONTROL || t == kind::USER_DEFINED;
         let bytes = tokens
             .iter()
             .zip(types)
             .map(|(token, &t)| {
-                // Added tokens are stored as they read. So is padding a file may carry past the vocabulary.
-                let mapped = if is_added(t) { None } else { token.chars().map(|c| unmap.get(&c).copied()).collect() };
+                // Markers are stored as they read. So is padding a file may carry past the vocabulary.
+                let mapped = if is_marker(t) { None } else { token.chars().map(|c| unmap.get(&c).copied()).collect() };
                 mapped.unwrap_or_else(|| token.as_bytes().to_vec())
             })
             .collect();
-        let ids_where = |keep: &dyn Fn(i64) -> bool| {
-            (0..tokens.len() as u32).filter(|&i| keep(types[i as usize]) && !tokens[i as usize].is_empty()).collect()
-        };
+        let marker_ids: Vec<u32> = (0..tokens.len() as u32)
+            .filter(|&i| is_marker(types[i as usize]) && !tokens[i as usize].is_empty())
+            .collect();
+        let markers = AhoCorasick::builder()
+            .match_kind(MatchKind::LeftmostLongest)
+            .build(marker_ids.iter().map(|&id| &tokens[id as usize]))
+            .map_err(|e| Error::new(format!("marker tokens: {e}")))?;
         Ok(Self {
             bpe: Bpe::new(tokens, merges)?,
             bytes,
             control: types.iter().map(|&t| t == kind::CONTROL).collect(),
-            added: (
-                Added::new(tokens, ids_where(&is_added))?,
-                Added::new(tokens, ids_where(&|t| t == kind::USER_DEFINED))?,
-            ),
+            markers,
+            marker_ids,
+            nfc,
         })
     }
 
@@ -106,18 +100,19 @@ impl Tokenizer {
         self.bytes.len()
     }
 
-    pub fn encode(&self, text: &str, control: Control) -> Vec<u32> {
-        let added = match control {
-            Control::Parse => &self.added.0,
-            Control::AsText => &self.added.1,
-        };
+    pub fn encode(&self, text: &str, markers: Markers) -> Vec<u32> {
         let mut out = Vec::with_capacity(text.len() / 3);
-        let plain = |s: &str, out: &mut Vec<u32>| split::words(s, |word| self.bpe.encode(word.as_bytes(), out));
+        let plain = |s: &str, out: &mut Vec<u32>| {
+            let mut words = |s: &str| split::words(s, |word| self.bpe.encode(word.as_bytes(), out));
+            if self.nfc && !is_nfc(s) { words(&s.nfc().collect::<String>()) } else { words(s) }
+        };
         let mut at = 0;
-        for m in added.find.find_iter(text) {
-            plain(&text[at..m.start()], &mut out);
-            out.push(added.ids[m.pattern()]);
-            at = m.end();
+        if markers == Markers::Parse {
+            for m in self.markers.find_iter(text) {
+                plain(&text[at..m.start()], &mut out);
+                out.push(self.marker_ids[m.pattern()]);
+                at = m.end();
+            }
         }
         plain(&text[at..], &mut out);
         out

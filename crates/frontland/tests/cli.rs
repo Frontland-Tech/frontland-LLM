@@ -21,7 +21,7 @@ fn doctor() {
 fn tokenize() {
     let one = stdout(&["tokenize", GOLDEN, "<|im_end|>", "--pieces"]);
     assert!(one.trim_end().ends_with("\"<|im_end|>\"") && one.lines().count() == 1, "{one}");
-    assert!(stdout(&["tokenize", GOLDEN, "<|im_end|>", "--no-control"]).lines().count() > 1);
+    assert!(stdout(&["tokenize", GOLDEN, "<|im_end|>", "--no-markers"]).lines().count() > 1);
 }
 
 #[test]

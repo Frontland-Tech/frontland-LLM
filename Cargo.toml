@@ -17,6 +17,7 @@ aho-corasick = "1"
 clap = { version = "4", features = ["derive"] }
 memmap2 = "0.9"
 regex = "1"
+unicode-normalization = "0.1"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

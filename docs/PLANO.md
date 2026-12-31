@@ -34,6 +34,15 @@ Medidas do Strata na mesma máquina, publicadas no fork
 
 Se a Fase 2 terminar longe do primeiro resultado, o projeto para e é reavaliado.
 
+## Conferido na Fase 0
+
+- Os GGUF publicados `unsloth/Qwen4-35B-A3B-GGUF` UD-IQ4_XS e `ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF` IQ2_XS
+  abrem, e suas dimensões passam nas conferências de `fl-model`. Só os cabeçalhos foram lidos, não os pesos.
+- Com o vocabulário desses arquivos, os ids são iguais aos do `tokenizer.json` oficial de cada modelo.
+- O Flash-Next normaliza o texto em NFC (`pre = qwen35`); o Qwen4, não (`pre = qwen4`).
+- No Qwen4, marcadores escritos por usuários (`<think>`) são texto comum. O servidor da Fase 3 deve codificar o
+  conteúdo das mensagens com `Markers::AsText`, e não o prompt inteiro já montado.
+
 ## Hipóteses a medir
 
 - Projeções densas do prompt em INT8 (`dp4a`) no lugar de FP32.

@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use fl_gguf::{DType, Model, Tensor};
 use fl_model::Config;
-use fl_tokenizer::{Control, Tokenizer};
+use fl_tokenizer::{Markers, Tokenizer};
 
 const GIB: f64 = (1u64 << 30) as f64;
 
@@ -40,9 +40,9 @@ enum Command {
         model: PathBuf,
         /// The text; standard input when absent
         text: Option<String>,
-        /// Read control tokens such as <|im_end|> as text
+        /// Read markers such as <|im_end|> and <think> as ordinary text
         #[arg(long)]
-        no_control: bool,
+        no_markers: bool,
         /// Show the text of each token too
         #[arg(long)]
         pieces: bool,
@@ -56,7 +56,7 @@ fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::Doctor => doctor(&mut out),
         Command::Inspect { model, tensors, metadata } => inspect(&mut out, model, tensors, metadata),
-        Command::Tokenize { model, text, no_control, pieces } => tokenize(&mut out, model, text, no_control, pieces),
+        Command::Tokenize { model, text, no_markers, pieces } => tokenize(&mut out, model, text, no_markers, pieces),
     }
     .and_then(|()| Ok(out.flush()?));
     match result {
@@ -142,7 +142,7 @@ fn summary(out: &mut impl Write, c: &Config) -> io::Result<()> {
     writeln!(out, "  context     {}", c.context)
 }
 
-fn tokenize(out: &mut impl Write, path: PathBuf, text: Option<String>, no_control: bool, pieces: bool) -> AnyResult {
+fn tokenize(out: &mut impl Write, path: PathBuf, text: Option<String>, no_markers: bool, pieces: bool) -> AnyResult {
     let model = Model::open(path)?;
     let tokenizer = Tokenizer::read(|k| model.get(k))?;
     let text = match text {
@@ -153,7 +153,7 @@ fn tokenize(out: &mut impl Write, path: PathBuf, text: Option<String>, no_contro
             s
         }
     };
-    let ids = tokenizer.encode(&text, if no_control { Control::AsText } else { Control::Parse });
+    let ids = tokenizer.encode(&text, if no_markers { Markers::AsText } else { Markers::Parse });
     for id in ids {
         if pieces {
             let bytes = tokenizer.token_bytes(id).unwrap_or_default();
