@@ -5,6 +5,9 @@ use crate::Backend;
 /// Checkpoints kept for each conversation.
 const CHECKPOINTS: usize = 6;
 
+/// Conversations with fewer tokens are quick to read again.
+const SHORT: usize = 4096;
+
 pub struct Cache<B: Backend> {
     /// The most recently used is last.
     conversations: Vec<Conversation<B>>,
@@ -44,10 +47,21 @@ impl<B: Backend> Cache<B> {
     pub fn put(&mut self, conversation: Conversation<B>) {
         self.conversations.push(conversation);
         let mut used: usize = self.conversations.iter().map(Conversation::bytes).sum();
-        // The last one stays even if it is too large by itself: the next request most likely continues it.
+        // One stays even if it is too large by itself: the next request most likely continues it.
         while used > self.budget && self.conversations.len() > 1 {
-            used -= self.conversations.remove(0).bytes();
+            used -= self.conversations.remove(self.least_useful()).bytes();
         }
+    }
+
+    /// Agents send short requests beside a long conversation, which must not cost it its place. So the older short ones
+    /// go first, then the older long ones, and the long one used last only goes when a long one takes its place.
+    fn least_useful(&self) -> usize {
+        let newest = self.conversations.len() - 1;
+        let is_short = |c: &Conversation<B>| c.tokens.len() < SHORT;
+        let older = &self.conversations[..newest];
+        let last_long = self.conversations.iter().rposition(|c| !is_short(c));
+        let short = older.iter().position(is_short);
+        short.or_else(|| (0..newest).find(|&i| Some(i) != last_long)).unwrap_or(newest)
     }
 }
 
@@ -99,5 +113,66 @@ impl<B: Backend> Conversation<B> {
 
     fn bytes(&self) -> usize {
         B::state_bytes(&self.state) + self.checkpoints.iter().map(|(_, c)| B::checkpoint_bytes(c)).sum::<usize>()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A state is only its size.
+    struct Sizes;
+
+    impl Backend for Sizes {
+        type State = usize;
+        type Checkpoint = usize;
+
+        fn start(&self) -> usize {
+            0
+        }
+        fn read(&self, state: &mut usize, tokens: &[u32]) -> Result<Vec<f32>, String> {
+            *state += tokens.len();
+            Ok(Vec::new())
+        }
+        fn checkpoint(&self, state: &usize) -> usize {
+            *state
+        }
+        fn rewind(&self, state: &mut usize, to: &usize) {
+            *state = *to;
+        }
+        fn branch(&self, _: &usize, at: &usize) -> usize {
+            *at
+        }
+        fn state_bytes(state: &usize) -> usize {
+            *state
+        }
+        fn checkpoint_bytes(_: &usize) -> usize {
+            0
+        }
+    }
+
+    /// The lengths of the conversations that stay after ones of `lengths`, in order of use.
+    fn kept(budget: usize, lengths: &[usize]) -> Vec<usize> {
+        let mut cache = Cache::<Sizes>::new(budget);
+        for &n in lengths {
+            cache.put(Conversation { tokens: vec![0; n], state: n, checkpoints: Vec::new() });
+        }
+        cache.conversations.iter().map(|c| c.tokens.len()).collect()
+    }
+
+    #[test]
+    fn short_conversations_do_not_cost_a_long_one_its_place() {
+        assert_eq!(kept(10_500, &[10_000, 300, 301, 302]), [10_000, 302]);
+        assert_eq!(kept(10_000, &[10_000, 300]), [10_000]);
+        // A long one that was left behind does give way.
+        assert_eq!(kept(20_000, &[9_000, 10_000, 1_001, 1_002]), [10_000, 1_001, 1_002]);
+    }
+
+    #[test]
+    fn the_last_long_conversation_stays() {
+        assert_eq!(kept(10_500, &[10_000, 300, 9_000]), [9_000]);
+        assert_eq!(kept(20_000, &[9_000, 300, 9_001, 9_002]), [9_001, 9_002]);
+        assert_eq!(kept(0, &[300, 9_000]), [9_000]);
+        assert_eq!(kept(0, &[300, 301]), [301]);
     }
 }

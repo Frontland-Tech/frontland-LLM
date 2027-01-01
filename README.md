@@ -68,6 +68,7 @@ O que saber:
 
 - Os pedidos são atendidos um de cada vez, na ordem de chegada. Um pedido cujo cliente foi embora é abandonado.
 - Cada pedido lê só a parte do prompt que ainda não foi lida. `--cache-mib` limita a memória das conversas guardadas.
+- O corpo de um pedido pode vir comprimido (`gzip`, `deflate` ou `zstd`), com até 64 MiB depois de aberto.
 - `response_format` e `output_config` com JSON viram uma instrução ao modelo, sem garantia de que ele a siga.
 - Imagens, `logprobs`, mais de uma resposta por pedido e a API Responses não são aceitos.
 

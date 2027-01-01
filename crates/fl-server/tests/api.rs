@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
+use async_compression::tokio::write::{GzipEncoder, ZlibEncoder, ZstdEncoder};
 use axum::Router;
 use axum::body::Body;
 use axum::http::Request;
@@ -14,6 +15,7 @@ use fl_server::{Backend, Options, Sampling, router, work};
 use fl_tokenizer::{Markers, Tokenizer};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
+use tokio::io::AsyncWriteExt;
 use tokio::sync::Mutex;
 use tower::ServiceExt;
 
@@ -442,4 +444,42 @@ async fn takes_only_json() {
     let body = json!({"messages": user("conte")}).to_string();
     let (status, _) = server().send(request.body(body.into()).unwrap()).await;
     assert_eq!(status, 400);
+}
+
+#[tokio::test]
+async fn takes_compressed_requests() {
+    macro_rules! compress {
+        ($encoder:ident, $text:expr) => {{
+            let mut encoder = $encoder::new(Vec::new());
+            encoder.write_all($text.as_bytes()).await.unwrap();
+            encoder.shutdown().await.unwrap();
+            encoder.into_inner()
+        }};
+    }
+    let s = server();
+    let send = async |path: &str, encoding: &str, body: Vec<u8>| {
+        let request =
+            Request::post(path).header("content-type", "application/json").header("content-encoding", encoding);
+        s.send(request.body(body.into()).unwrap()).await
+    };
+    let body = json!({"messages": user("conte"), "max_tokens": 50}).to_string();
+    for path in [CHAT, MESSAGES] {
+        for (encoding, body) in [
+            ("gzip", compress!(GzipEncoder, body)),
+            ("deflate", compress!(ZlibEncoder, body)),
+            ("zstd", compress!(ZstdEncoder, body)),
+        ] {
+            let (status, text) = send(path, encoding, body).await;
+            assert!(status == 200 && text.contains("um dois três quatro"), "{encoding}: {text}");
+        }
+        let (status, text) = send(path, "gzip", body.clone().into()).await;
+        assert!(status == 400 && text.contains("error"), "{text}");
+    }
+    assert_eq!(send(CHAT, "br", body.into()).await.0, 415);
+
+    // A small request may not become a huge one.
+    let huge = compress!(ZstdEncoder, " ".repeat((64 << 20) + 1));
+    assert!(huge.len() < 1 << 20);
+    let (status, text) = send(CHAT, "zstd", huge).await;
+    assert!((400..500).contains(&status) && text.contains("limit"), "{status} {text}");
 }

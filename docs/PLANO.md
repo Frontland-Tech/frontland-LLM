@@ -66,6 +66,8 @@ trait `Backend` (`crates/fl-server/src/lib.rs`), que é o que a GPU terá de imp
   instruções, no começo da última mensagem do usuário e no fim de cada prompt.
 - **Claude Code.** A primeira linha do seu prompt de sistema muda a cada pedido (`x-anthropic-billing-header`). Ela é
   descartada, ou nada do prompt seria reaproveitado.
+- **Pedidos paralelos.** Quando falta memória, saem primeiro as conversas curtas antigas (menos de 4.096 tokens) e
+  depois as longas antigas. A longa usada por último só sai para dar lugar a outra longa.
 - **Pouca RAM.** Os experts escolhidos são pedidos ao disco antes da conta. Com o arquivo fora da memória, isso levou a
   leitura de 0,9 para 3,3 tok/s e a geração de 0,65 para 2,0 tok/s (43 e 12 tokens, uma medida de cada).
 
@@ -99,5 +101,21 @@ O Flash-Next usa a mesma conta que o Qwen4, com outras dimensões. Faltavam os f
 
 ## Hipóteses a medir
 
-- Projeções densas do prompt em INT8 (`dp4a`) no lugar de FP32.
+- Projeções densas do prompt em INT8 (`dp4a`) no lugar de FP32. **Só entra se passar na comparação com o motor de
+  processador**, também com contexto longo. O Strata desligou uma opção assim no Qwen4 em placas RTX 40 (commit
+  `9b23460e9`): a escolha mais provável só coincidia em 90% dos casos (KL média 0,033) na RTX 4090 e em 95% na 4060,
+  por 4 a 8% de velocidade no prompt. Em placas sm_86 a mesma opção prejudicou a busca em 128 mil tokens. Na P6000,
+  sem Tensor Cores, o ganho pode ser maior; o risco é o mesmo.
 - Cada expert dividido entre os dois nós NUMA, com a memória posta no nó que vai lê-la.
+
+## Strata, da v0.2.47 à v0.2.49
+
+Comparado em 01/01/2027, até o commit `3a78c82f1`, lendo o código sem executá-lo. Nada acelera o Qwen4 em Pascal, então
+a meta da Fase 2 não muda.
+
+- **Aplicado aqui:** `seed: -1` sorteia uma semente, pedidos comprimidos são aceitos e pedidos curtos não tiram a
+  conversa longa do cache.
+- **Para a Fase 2:** kernels `dp4a` para sm_61 feitos para outros modelos, em
+  `engine/src/glimmer/glimmer_pascal_sm61.cuh` e `engine/src/inkling2/cuda/ink_pascal_sm61.cuh` (MIT).
+- **Para a Fase 5:** restringir os tokens para que o JSON e as chamadas de ferramenta saiam sempre válidos
+  (`70e3fb2c9`, com `llguidance`).

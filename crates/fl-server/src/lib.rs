@@ -21,6 +21,7 @@ use axum::routing::{get, post};
 use fl_chat::Style;
 use fl_engine::{Engine, Logits};
 use fl_tokenizer::Tokenizer;
+use tower_http::decompression::RequestDecompressionLayer;
 
 use request::Refusal;
 pub use sampler::{Sampler, Sampling};
@@ -137,7 +138,9 @@ pub fn router(tokenizer: Arc<Tokenizer>, options: Options) -> (Router, Receiver<
         .route_layer(from_fn_with_state(app.clone(), authorize))
         .route("/", get(|| async { "frontland\n" }))
         .route("/health", get(|| async { axum::Json(serde_json::json!({"status": "ok"})) }))
-        // Long conversations are large, and are all sent again on every turn.
+        .layer(RequestDecompressionLayer::new())
+        // Long conversations are large, and are all sent again on every turn. This counts the bytes of a compressed
+        // request after they are decompressed.
         .layer(DefaultBodyLimit::max(64 << 20))
         .with_state(app);
     (router, jobs)

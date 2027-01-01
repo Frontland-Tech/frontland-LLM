@@ -200,7 +200,9 @@ pub fn sampling(body: &Value, default: &Sampling) -> Result<Sampling> {
         s.top_k = usize::try_from(k).unwrap_or(0);
     }
     if let Some(seed) = field(body, "seed") {
-        s.seed = Some(seed.as_i64().ok_or("seed must be a whole number".to_string())? as u64);
+        let seed = seed.as_i64().ok_or("seed must be a whole number".to_string())?;
+        // Some clients write -1 for any.
+        s.seed = (seed != -1).then_some(seed as u64);
     }
     if let Some(bias) = field(body, "logit_bias") {
         let wrong = || "logit_bias must give a number for each token id".to_string();
@@ -243,5 +245,21 @@ pub fn check_tool(prompt: &Prompt, call: &Option<MustCall>) -> Result<()> {
             Err(format!("tool_choice names {name:?}, which is not one of the tools").into())
         }
         _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_seed_of_minus_one_is_any() {
+        let default = Sampling { seed: Some(1), ..Sampling::default() };
+        let seed = |body| sampling(&body, &default).ok().unwrap().seed;
+        assert_eq!(seed(json!({"seed": 7})), Some(7));
+        assert_eq!(seed(json!({"seed": -1})), None);
+        assert_eq!(seed(json!({})), Some(1));
     }
 }
